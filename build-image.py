@@ -1,5 +1,7 @@
 """Build a clean SD image from Git blobs. Never open a block device."""
 import hashlib
+import json
+import shlex
 import os
 from pathlib import Path
 import subprocess as sp
@@ -65,16 +67,29 @@ def filesystems(tmp):
     hashes = populate(root)
     blank(fat, FAT)
     run('mformat', '-i', fat, '-F', '-v', 'GAMES', '-c', '32', '-H', '2048', '::')
-    for folder in 'dreamcast n64 psp ps1 mame2003 fbneo bios'.split():
+    platforms = 'dreamcast n64 psp ps1 mame2003 fbneo'.split()
+    for folder in platforms + ['bios']:
         run('mmd', '-i', fat, '::/' + folder)
     for name in ('games.json', 'copy-games.sh'):
         item = tmp / name
         item.write_bytes(git('show', ':GAMES/' + name))
         run('mcopy', '-i', fat, item, '::/' + name)
+    # Read literal destinations without executing the copier. Multiple arcade
+    # archives can share a folder, and a game need not have artwork.
+    catalog = json.loads((tmp / 'games.json').read_text())
+    rows = (tmp / 'copy-games.sh').read_text().splitlines()
+    folders = {shlex.split(row)[2] for row in rows if row.strip().startswith('copy ')} - {'bios'}
+    if len(folders) != len(catalog) or {Path(f).name for f in folders} != set(catalog):
+        raise ValueError('Game folder list does not match games.json')
+    for folder in sorted(folders):
+        platform, title = folder.split('/')
+        if platform not in platforms or title in ('', '.', '..') or '\\' in title:
+            raise ValueError(folder)
+        run('mmd', '-i', fat, '::/' + folder)
     # Never copy the working directory: only tracked, per-game JPEGs.
     for name in git('ls-files', '-z', '--', 'GAMES/*/*/cover.jpg').decode().split('\0')[:-1]:
         _, platform, title, filename = Path(name).parts
-        if platform not in ('dreamcast', 'n64', 'psp', 'ps1', 'mame2003', 'fbneo'):
+        if f'{platform}/{title}' not in folders:
             raise ValueError(name)
         cover = tmp / filename
         data = git('show', ':' + name)
@@ -82,7 +97,6 @@ def filesystems(tmp):
             raise ValueError('Not a JPEG: ' + name)
         cover.write_bytes(data)
         folder = f'::/{platform}/{title}'
-        run('mmd', '-i', fat, folder)
         run('mcopy', '-i', fat, cover, folder + '/cover.jpg')
     run('fsck.fat', '-n', fat)
     blank(system, SYSTEM)

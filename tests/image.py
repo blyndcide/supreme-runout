@@ -29,6 +29,10 @@ def verify(image):
     catalog = json.loads(Path('GAMES/games.json').read_text())
     files = {line[3:] for line in entries
              if line.startswith('::/') and not line.endswith('/')}
+    folders = [entry[3:-1] for entry in entries if entry.endswith('/') and entry.count('/') == 3]
+    assert len(folders) == len(catalog), (len(folders), len(catalog))
+    assert {Path(name).name for name in folders} == set(catalog)
+    print(f'PASS {len(folders)} preconfigured game folders')
     covers = files - {'games.json', 'copy-games.sh'}
     expected = {name.removeprefix('GAMES/') for name in
                 out('git', 'ls-files', '--', 'GAMES/*/*/cover.jpg').splitlines()}
