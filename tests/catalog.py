@@ -9,6 +9,18 @@ with tempfile.TemporaryDirectory() as tmp:
   rows=[l.split('|') for l in subprocess.check_output([exe,'--list',root],text=True).splitlines()]
   assert [l[1] for l in rows[-2:]]==['retroarch','stock'];return rows[:-2]
  def titles():return [l[0] for l in scan()]
+ def status():return subprocess.check_output([exe,'--status',root],text=True).strip()
+ order.write_text(json.dumps({'Pole Position':{'rom':'polepos.zip'}}))
+ add('mame2003/Pole Position/cover.jpg');add('mame2003/Pole Position/notes.txt')
+ assert status().startswith('No games found'),status()
+ other=add('n64/Mario Kart 64/mk64.z64')
+ assert not status(),status()
+ wrong=add('mame2003/Pole Position/other.ZIP')
+ assert status()=='Check ROM filename: Pole Position',status()
+ right=add('mame2003/Pole Position/POLEPOS.ZIP')
+ assert not status() and 'Pole Position' in titles()
+ other.unlink();wrong.unlink();right.unlink();order.unlink()
+ print('PASS cover-only folders, wrong ROM warning and correct override')
  for f in ['dreamcast/Taxi/Taxi.CHD','n64/alpha/mk64.z64','ps1/Cars/cover.jpg','ps1/Cars/.hidden.chd','unknown/Z/rom.zip','psp/Try/readme.txt','n64/.private/r.z64','n64/notgame.zip','ps1/Disc/Track 1.bin','ps1/Disc/Disc.cue']:add(f)
  assert titles()==['alpha','Disc','Taxi'],titles()
  order.write_text(json.dumps({'Taxi':{},'Gone':{},'Disc':{}}));assert titles()==['Taxi','Disc','alpha']

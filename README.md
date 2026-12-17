@@ -4,7 +4,7 @@ Play arcade and console racing games on the **Arcade1Up OutRun Supreme** with th
 
 ## Quick start
 
-1. **[Download the SD card image](https://github.com/blyndcide/supreme-runout/releases/download/v1.01/supreme-runout.img.zip)** or [build it yourself](BUILD.md). Extract the ZIP, then flash `supreme-runout.img` to a 32 GB or larger card with [balenaEtcher](https://etcher.balena.io/) or [Win32 Disk Imager](https://sourceforge.net/projects/win32diskimager/). **Flashing erases the card.** Verify the write before continuing.
+1. **[Download the SD card image](https://github.com/blyndcide/supreme-runout/releases/download/v1.02/supreme-runout.img.zip)** or [build it yourself](BUILD.md). Extract the ZIP, then flash `supreme-runout.img` to a 32 GB or larger card with [balenaEtcher](https://etcher.balena.io/) or [Win32 Disk Imager](https://sourceforge.net/projects/win32diskimager/). **Flashing erases the card.** Verify the write before continuing.
 2. **Add your games.** Open `GAMES` and put each ROM in its matching folder. All 92 game folders are already there. If Windows asks to format `SYSTEM`, **cancel**.
 3. **Play.** Safely eject the card and insert it with the cabinet powered off. Power on, turn the wheel to browse and press **Start** or step on the gas.
 
@@ -65,7 +65,7 @@ The menu lists folders in the order written in `GAMES/games.json`, followed by u
 }
 ```
 
-Use `{}` for automatic detection. If a folder contains multiple ZIPs, `rom` selects which one to launch. Keep arcade ZIP filenames intact.
+Use `{}` for automatic detection. If a folder contains multiple ZIPs, `rom` selects which one to launch. Keep arcade ZIP filenames intact. Folders with only cover art stay hidden until you add a game.
 
 See [games.json](GAMES/games.json) for the full list of preconfigured games and their folder names.
 

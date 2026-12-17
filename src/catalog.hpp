@@ -37,17 +37,22 @@ const Platform platforms[]={
  {"n64","mupen64plus_next",{"z64","n64","v64","ndd","bin"}},
  {"fbneo","fbneo",{"zip","7z"}}, {"mame2003","mame2003",{"zip"}}
 };
+bool supportedRom(const Platform& p,const string& name){
+ auto dot=name.rfind('.');
+ return dot!=string::npos && dot!=0 &&
+        find(p.formats.begin(),p.formats.end(),name.substr(dot+1))!=p.formats.end();
+}
 string gameFile(const Platform& p,const string& title,const map<string,string>& files,
                 const map<string,string>& overrides){
  auto requested=overrides.find(folded(title));
  if(requested!=overrides.end()){
   // Look up only files we found in this directory; never open a path from JSON.
   auto file=files.find(requested->second);
-  if(file==files.end())return "";
-  auto dot=file->first.rfind('.');
-  if(dot==string::npos||dot==0)return "";
-  const auto& exts=p.formats;
-  return find(exts.begin(),exts.end(),file->first.substr(dot+1))==exts.end()?"":file->second;
+  if(file!=files.end() && supportedRom(p,file->first))return file->second;
+  // A folder with only artwork is normal on a freshly flashed card.
+  if(statusText.empty() && any_of(files.begin(),files.end(),[&](const auto& f){return supportedRom(p,f.first);}))
+   statusText="Check ROM filename: "+title;
+  return "";
  }
  for(const auto& ext:p.formats){
   string suffix="."+ext;auto match=files.find(folded(title)+suffix);
@@ -89,10 +94,7 @@ void catalog(string root){
    map<string,string> files;
    for(auto& name:children(path,false))files.emplace(folded(name),name);
    string rom=gameFile(p,title,files,overrides);
-   if(rom.empty()){
-    if(overrides.count(folded(title))&&!files.empty()&&statusText.empty())statusText="Check ROM filename: "+title;
-    continue;
-   }
+   if(rom.empty())continue;
    Game g{title,p.core,"native",dir+rom,""};
    for(auto cover:{"cover.jpg","cover.jpeg","cover.png"})if(files.count(cover)){g.art=path+files.at(cover);break;}
    games.push_back(g);
@@ -106,5 +108,9 @@ void catalog(string root){
 }
 int listing(){for(auto& g:games)cout<<g.title<<'|'<<g.core<<'|'<<g.res<<'|'<<g.rom<<'|'<<g.art<<'\n';return 0;}
 #ifdef LIST_ONLY
-int main(int argc,char** argv){catalog(argv[2]);return listing();}
+int main(int argc,char** argv){
+ catalog(argv[2]);
+ if(string(argv[1])=="--status"){cout<<statusText<<endl;return 0;}
+ return listing();
+}
 #endif
