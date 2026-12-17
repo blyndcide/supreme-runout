@@ -1,0 +1,12 @@
+# Rad Rally (FinalBurn Neo, 2026 build):
+# Wheel = Left Stick X (analog), Gas = R2 (analog), Brake = L2 (analog).
+# Left Orange (B) = Coin 1 (SELECT=2); Start = Start 1.
+# Gear Shift is a toggle on R (11): both Shifter Up and Shifter Down toggle gear
+# when flicked across neutral; Red Shifter Button (X) also toggles for re-sync.
+input_libretro_device_p1 = "1"
+input_remap_port_p1 = "0"
+input_player1_analog_dpad_mode = "0"
+input_player1_btn_b = "2"
+input_player1_btn_up = "11"
+input_player1_btn_down = "11"
+input_player1_btn_x = "11"

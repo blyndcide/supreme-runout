@@ -1,0 +1,29 @@
+import json,pathlib,tempfile,subprocess
+P=pathlib.Path
+exe=P('build/selector').resolve()
+with tempfile.TemporaryDirectory() as tmp:
+ root=P(tmp); order=root/'games.json'
+ def add(name):
+  f=root/name;f.parent.mkdir(parents=True,exist_ok=True);f.touch();return f
+ def scan():
+  rows=[l.split('|') for l in subprocess.check_output([exe,'--list',root],text=True).splitlines()]
+  assert [l[1] for l in rows[-2:]]==['retroarch','stock'];return rows[:-2]
+ def titles():return [l[0] for l in scan()]
+ for f in ['dreamcast/Taxi/Taxi.CHD','n64/alpha/mk64.z64','ps1/Cars/cover.jpg','ps1/Cars/.hidden.chd','unknown/Z/rom.zip','psp/Try/readme.txt','n64/.private/r.z64','n64/notgame.zip','ps1/Disc/Track 1.bin','ps1/Disc/Disc.cue']:add(f)
+ assert titles()==['alpha','Disc','Taxi'],titles()
+ order.write_text(json.dumps({'Taxi':{},'Gone':{},'Disc':{}}));assert titles()==['Taxi','Disc','alpha']
+ add('psp/Bravo/test.cso');assert titles()==['Taxi','Disc','alpha','Bravo']
+ add('dreamcast/Taxi/cover.png');add('dreamcast/Taxi/cover.jpg');assert scan()[0][4].endswith('cover.jpg')
+ add('ps1/Taxi/Taxi.PBP');assert titles()[:2]==['Taxi','Taxi'];assert scan()[1][1]=='pcsx_rearmed'
+ order.write_text('{bad');assert titles()==['alpha','Bravo','Disc','Taxi','Taxi']
+ add('ps1/Disc/All.m3u');assert scan()[2][3].endswith('All.m3u')
+ add('ps1/Link/other.chd').unlink();(root/'ps1/Link/other.chd').symlink_to(root/'dreamcast/Taxi/Taxi.CHD');assert len(scan())==5
+ print('PASS discovery, ordering, missing/invalid JSON, duplicate names, covers, playlists and filtering')
+ add('mame2003/Race/aaa.zip');add('mame2003/Race/target.ZIP')
+ def pick(name):order.write_text(json.dumps({'Taxi':{},'Race':{'rom':name},'alpha':{}}))
+ pick('target.zip'); assert scan()[2][3]=='mame2003/Race/target.ZIP',scan()
+ for bad in ['missing.zip','../aaa.zip','/aaa.zip','cover.jpg','']:
+  pick(bad); assert 'Race' not in titles()
+ order.unlink(); assert 'Race' not in titles()
+ add('mame2003/Race/Race.zip');assert 'Race' in titles()
+ print('PASS explicit filename, missing file, path rejection and ambiguous arcade sets')

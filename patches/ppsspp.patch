@@ -1,0 +1,189 @@
+diff --git a/Common/Math/math_util.cpp b/Common/Math/math_util.cpp
+index 9b1a59a..4dca49b 100644
+--- a/Common/Math/math_util.cpp
++++ b/Common/Math/math_util.cpp
+@@ -2,7 +2,7 @@
+ #include <stdlib.h>
+ 
+ // QNX can only use RunFast mode and it is already the default.
+-#if defined(__ARM_ARCH_7A__)
++#if defined(__ARM_ARCH_7A__) || (defined(__ARM_ARCH) && __ARM_ARCH >= 7 && !defined(__aarch64__))
+ // Enables 'RunFast' VFP mode.
+ void EnableFZ() {
+ 	int x;
+diff --git a/Common/Thread/Promise.h b/Common/Thread/Promise.h
+index 9a98ac1..6254f41 100644
+--- a/Common/Thread/Promise.h
++++ b/Common/Thread/Promise.h
+@@ -23,6 +23,11 @@ class IndependentTask : public Task {
+ 	TaskPriority prio_;
+ };
+ 
++template<class T>
++inline Task *MakeIndependentTask(TaskType type, TaskPriority prio, T func) {
++	return new IndependentTask<T>(type, prio, std::move(func));
++}
++
+ template<class T>
+ class PromiseTask : public Task {
+ public:
+diff --git a/Core/Config.cpp b/Core/Config.cpp
+index 974e8b0..6492126 100644
+--- a/Core/Config.cpp
++++ b/Core/Config.cpp
+@@ -452,7 +452,7 @@ static constexpr ConfigSetting generalSettings[] = {
+ 	ConfigSetting("CompressSymbols", SETTING(g_Config, bCompressSymbols), true, CfgFlag::DEFAULT),
+ 	ConfigSetting("CacheFullIsoInRam", SETTING(g_Config, bCacheFullIsoInRam), false, CfgFlag::PER_GAME)
+ 		.Label(I18NCat::SYSTEM, "Cache full ISO in RAM"),
+-	ConfigSetting("AutoUpgradeFirmware", SETTING(g_Config, bAutoUpgradeFirmware), true, CfgFlag::DEFAULT),
++	ConfigSetting("AutoUpgradeFirmware", SETTING(g_Config, bAutoUpgradeFirmware), false, CfgFlag::DEFAULT),
+ 	ConfigSetting("CSOPreset", SETTING(g_Config, iCSOPreset), 0, CfgFlag::DEFAULT),
+ 	ConfigSetting("PackKeepOriginal", SETTING(g_Config, bPackKeepOriginal), false, CfgFlag::DEFAULT),
+ 	ConfigSetting("RemoteISOPort", SETTING(g_Config, iRemoteISOPort), 0, CfgFlag::DEFAULT)
+diff --git a/Core/Screenshot.cpp b/Core/Screenshot.cpp
+index 3604f95..55d82b5 100644
+--- a/Core/Screenshot.cpp
++++ b/Core/Screenshot.cpp
+@@ -396,7 +396,7 @@ bool ScreenshotNotifyPostGameRender(Draw::DrawContext *draw) {
+ }
+ 
+ static void SaveScreenshotAsync(GPUDebugBuffer &&buf, int w, int h, int maxRes) {
+-	g_threadManager.EnqueueTask(new IndependentTask(TaskType::IO_BLOCKING, TaskPriority::LOW,
++	g_threadManager.EnqueueTask(MakeIndependentTask(TaskType::IO_BLOCKING, TaskPriority::LOW,
+ 		[filename = std::move(g_pendingScreenshot.path), buf = std::move(buf), callback = std::move(g_pendingScreenshot.callback), fmt = g_pendingScreenshot.format, w, h, maxRes]() {
+ 		u8 *flipbuffer = nullptr;
+ 		u32 width = w, height = h;
+diff --git a/GPU/CMakeLists.txt b/GPU/CMakeLists.txt
+index 7a23a6d..366215a 100644
+--- a/GPU/CMakeLists.txt
++++ b/GPU/CMakeLists.txt
+@@ -213,6 +213,12 @@ set(GPU_SOURCES
+ 	Software/TransformUnit.h
+ )
+ 
++# GCC 8's AArch64 backend ICEs on these unused software-renderer paths.
++# Keep the hardware renderer fully optimized; software rendering remains a slow fallback.
++if(ARM64 AND CMAKE_CXX_COMPILER_ID STREQUAL "GNU" AND CMAKE_CXX_COMPILER_VERSION VERSION_LESS 9)
++	set_source_files_properties(Software/Rasterizer.cpp Software/TransformUnit.cpp PROPERTIES COMPILE_FLAGS "-O0")
++endif()
++
+ # GPU has a genuine two-way dependency with Core (Core/System.cpp calls GPU_Init(), while
+ # all of GPU/ calls back into Core for Memory/Config/CoreTiming/etc). An OBJECT library's
+ # object files are always included wherever it's consumed rather than being lazily pulled
+diff --git a/GPU/Common/VertexDecoderArm.cpp b/GPU/Common/VertexDecoderArm.cpp
+index 0e26b9c..2e53a4b 100644
+--- a/GPU/Common/VertexDecoderArm.cpp
++++ b/GPU/Common/VertexDecoderArm.cpp
+@@ -134,6 +134,7 @@ static const JitLookup jitLookup[] = {
+ 
+ 	{&VertexDecoder::Step_PosS8Through, &VertexDecoderJitCache::Jit_PosS8Through},
+ 	{&VertexDecoder::Step_PosS16Through, &VertexDecoderJitCache::Jit_PosS16Through},
++	{&VertexDecoder::Step_PosFloatThrough, &VertexDecoderJitCache::Jit_PosFloatThrough},
+ 
+ 	{&VertexDecoder::Step_PosS8, &VertexDecoderJitCache::Jit_PosS8},
+ 	{&VertexDecoder::Step_PosS16, &VertexDecoderJitCache::Jit_PosS16},
+@@ -848,6 +849,27 @@ void VertexDecoderJitCache::Jit_PosS16Through() {
+ 	VST1(F_32, neonScratchReg, scratchReg, 2, ALIGN_NONE);
+ }
+ 
++void VertexDecoderJitCache::Jit_PosFloatThrough() {
++	LDR(tempReg1, srcReg, dec_->posoff);
++	LDR(tempReg2, srcReg, dec_->posoff + 4);
++	STR(tempReg1, dstReg, dec_->decFmt.posoff);
++	STR(tempReg2, dstReg, dec_->decFmt.posoff + 4);
++
++	LDR(tempReg3, srcReg, dec_->posoff + 8);
++	VMOV(fpScratchReg, tempReg3);
++	VCVT(fpScratchReg, fpScratchReg, TO_INT | ROUND_TO_ZERO);
++	VMOV(tempReg3, fpScratchReg);
++	MOVI2R(tempReg1, 65535);
++	CMP(tempReg3, tempReg1);
++	SetCC(CC_HI);
++	MOV(tempReg3, tempReg1);
++	SetCC(CC_AL);
++	VMOV(fpScratchReg, tempReg3);
++	VCVT(fpScratchReg, fpScratchReg, TO_FLOAT);
++	VMOV(tempReg3, fpScratchReg);
++	STR(tempReg3, dstReg, dec_->decFmt.posoff + 8);
++}
++
+ void VertexDecoderJitCache::Jit_PosS8() {
+ 	Jit_AnyS8ToFloat(dec_->posoff);
+ 
+diff --git a/GPU/GLES/GPU_GLES.cpp b/GPU/GLES/GPU_GLES.cpp
+index e8a91df..ff7c3ef 100644
+--- a/GPU/GLES/GPU_GLES.cpp
++++ b/GPU/GLES/GPU_GLES.cpp
+@@ -194,6 +194,13 @@ void GPU_GLES::BuildReportingInfo() {
+ void GPU_GLES::DeviceLost() {
+ 	INFO_LOG(Log::G3D, "GPU_GLES: DeviceLost");
+ 
++	// GPUCommonHW::DeviceLost() clears shaderManagerGL_, which makes the
++	// destructor's later SaveCache() a no-op. Persist the pseudo-cache while
++	// the shader IDs are still alive so the next boot can precompile them.
++	if (shaderCachePath_.Valid() && draw_ && g_Config.bShaderCache) {
++		shaderManagerGL_->SaveCache(shaderCachePath_, &drawEngine_);
++	}
++
+ 	// Simply drop all caches and textures.
+ 	// FBOs appear to survive? Or no?
+ 	// TransformDraw has registered as a GfxResourceHolder.
+diff --git a/libretro/libretro.cpp b/libretro/libretro.cpp
+index 3cab2da..2b4a935 100644
+--- a/libretro/libretro.cpp
++++ b/libretro/libretro.cpp
+@@ -1449,6 +1449,14 @@ namespace Libretro {
+          break;
+       }
+ 
++      // Non-buffered rendering presents from PrepareCopyDisplayToOutput(),
++      // so its BackBuffer pass must exist before that call. Buffered mode
++      // prepares offscreen targets first and binds BackBuffer afterwards.
++      using namespace Draw;
++      if (draw && g_Config.bSkipBufferEffects) {
++         draw->BindFramebufferAsRenderTarget(draw->GetPrimarySwapchain(), {RPAction::CLEAR, RPAction::CLEAR, RPAction::CLEAR}, "BackBuffer");
++      }
++
+       if (gpu) {
+          gpu->EndHostFrame();
+          if (draw) {
+@@ -1456,9 +1464,7 @@ namespace Libretro {
+          }
+       }
+ 
+-      // gotta do the backbuffer bind somewhere.
+-      using namespace Draw;
+-      if (draw) {
++      if (draw && !g_Config.bSkipBufferEffects) {
+          draw->BindFramebufferAsRenderTarget(draw->GetPrimarySwapchain(), {RPAction::CLEAR, RPAction::CLEAR, RPAction::CLEAR}, "BackBuffer");
+       }
+ 
+diff --git a/libretro/libretro_core_options.h b/libretro/libretro_core_options.h
+index 4ee024c..d9e3ad5 100644
+--- a/libretro/libretro_core_options.h
++++ b/libretro/libretro_core_options.h
+@@ -198,6 +198,10 @@ struct retro_core_option_v2_definition option_defs_us[] = {
+       "system",
+       {
+          { "disabled", NULL },
++         { "111MHz",   NULL },
++         { "133MHz",   NULL },
++         { "166MHz",   NULL },
++         { "200MHz",   NULL },
+          { "222MHz",   NULL },
+          { "266MHz",   NULL },
+          { "333MHz",   NULL },
+diff --git a/ppsspp_config.h b/ppsspp_config.h
+index 61b733c..1fb5e01 100644
+--- a/ppsspp_config.h
++++ b/ppsspp_config.h
+@@ -38,7 +38,8 @@
+ 
+     #if defined(__ARM_ARCH_7__) || \
+       defined(__ARM_ARCH_7A__) || \
+-      defined(__ARM_ARCH_7S__)
++      defined(__ARM_ARCH_7S__) || \
++      (defined(__ARM_ARCH) && __ARM_ARCH >= 7)
+         #define PPSSPP_ARCH_ARMV7 1
+     #endif
+ 

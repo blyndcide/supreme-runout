@@ -1,0 +1,198 @@
+diff --git a/gfx/drivers_context/mali_fbdev_ctx.c b/gfx/drivers_context/mali_fbdev_ctx.c
+index 4a512ea..4c80276 100644
+--- a/gfx/drivers_context/mali_fbdev_ctx.c
++++ b/gfx/drivers_context/mali_fbdev_ctx.c
+@@ -55,6 +55,8 @@ typedef struct
+    unsigned dims;                /* VIDEO_SCALE_PACK */
+    float refresh_rate;
+    bool resize;
++   bool mode_saved;
++   struct fb_var_screeninfo original;
+ } mali_ctx_data_t;
+ 
+ #ifndef EGL_OPENGL_ES3_BIT
+@@ -66,7 +68,8 @@ enum gfx_ctx_mali_fbdev_flags
+    GFX_CTX_MALI_FBDEV_FLAG_WAS_THREADED     = (1 << 0),
+    GFX_CTX_MALI_FBDEV_FLAG_HW_CTX_TRIGGER   = (1 << 1),
+    GFX_CTX_MALI_FBDEV_FLAG_RESTART_PENDING  = (1 << 2),
+-   GFX_CTX_MALI_FBDEV_FLAG_GLES3            = (1 << 3)
++   GFX_CTX_MALI_FBDEV_FLAG_GLES3            = (1 << 3),
++   GFX_CTX_MALI_FBDEV_FLAG_RESTART_TRIGGERED = (1 << 4)
+ };
+ 
+ static mali_ctx_data_t *gfx_ctx_mali_fbdev_global = NULL;
+@@ -138,6 +141,91 @@ error:
+    return 1;
+ }
+ 
++/* OutRun Supreme: only change fb0 before EGL attaches its window.
++ * The first mode (including its virtual height) belongs to the launcher. */
++static bool mali_restore_mode(mali_ctx_data_t *m)
++{
++   int fd;
++   struct fb_var_screeninfo v;
++   if (!m->mode_saved)
++      return true;
++   fd = open("/dev/fb0", O_RDWR);
++   if (fd < 0)
++      return false;
++   v = m->original;
++   v.activate = FB_ACTIVATE_NOW;
++   v.xoffset = v.yoffset = 0;
++   if (ioctl(fd, FBIOPUT_VSCREENINFO, &v) == 0 &&
++       ioctl(fd, FBIOGET_VSCREENINFO, &v) == 0 &&
++       v.xres == m->original.xres && v.yres == m->original.yres &&
++       v.yres_virtual == m->original.yres_virtual)
++      m->mode_saved = false;
++   close(fd);
++   if (m->mode_saved)
++      RARCH_ERR("[Mali] Cannot restore original framebuffer.\n");
++   return !m->mode_saved;
++}
++
++static bool mali_apply_override(mali_ctx_data_t *m, bool cached)
++{
++   const settings_t *cfg = config_get_ptr();
++   unsigned w = cfg ? cfg->uints.video_fullscreen_x : 0;
++   unsigned h = cfg ? cfg->uints.video_fullscreen_y : 0;
++   bool reduced = cfg && cfg->bools.video_fullscreen &&
++      ((w == 640 && h == 512) || (w == 800 && h == 640));
++   int fd;
++   struct fb_var_screeninfo v;
++   if ((!reduced && !m->mode_saved) || (reduced &&
++       m->native_window.width == w && m->native_window.height == h))
++      return true;
++   fd = open("/dev/fb0", O_RDWR);
++   if (fd < 0)
++      return true;
++   if (ioctl(fd, FBIOGET_VSCREENINFO, &v) < 0 || v.bits_per_pixel != 32 ||
++       (!m->mode_saved && (v.xres != 1280 || v.yres != 1024)))
++   {
++      close(fd);
++      return true;
++   }
++#ifdef HAVE_EGL
++   if (cached && !egl_destroy_surface(&m->egl))
++   {
++      close(fd);
++      return false;
++   }
++#endif
++   if (reduced)
++   {
++      if (!m->mode_saved)
++         m->original = v;
++      m->mode_saved = true;
++      v.xres = v.xres_virtual = w;
++      v.yres = v.yres_virtual = h;
++      v.xoffset = v.yoffset = 0;
++      v.activate = FB_ACTIVATE_NOW;
++      if (ioctl(fd, FBIOPUT_VSCREENINFO, &v) < 0 ||
++          ioctl(fd, FBIOGET_VSCREENINFO, &v) < 0 ||
++          v.xres != w || v.yres != h || v.bits_per_pixel != 32)
++      {
++         RARCH_WARN("[Mali] Framebuffer override rejected; reverting.\n");
++         mali_restore_mode(m);
++      }
++      else
++         RARCH_LOG("[Mali] Framebuffer override %ux%u.\n", w, h);
++   }
++   else
++      mali_restore_mode(m);
++   close(fd);
++   if (gfx_ctx_mali_fbdev_get_vinfo(m))
++      return false;
++#ifdef HAVE_EGL
++   if (cached && !egl_create_surface(&m->egl, &m->native_window))
++      return mali_restore_mode(m) && !gfx_ctx_mali_fbdev_get_vinfo(m) &&
++         egl_create_surface(&m->egl, &m->native_window);
++#endif
++   return true;
++}
++
+ static void gfx_ctx_mali_fbdev_clear_screen(void)
+ {
+    long buffer_size;
+@@ -190,6 +278,7 @@ static void gfx_ctx_mali_fbdev_destroy_really(void)
+ #ifdef HAVE_EGL
+       egl_destroy(&gfx_ctx_mali_fbdev_global->egl);
+ #endif
++      mali_restore_mode(gfx_ctx_mali_fbdev_global);
+       gfx_ctx_mali_fbdev_global->resize=false;
+       free(gfx_ctx_mali_fbdev_global);
+       gfx_ctx_mali_fbdev_global=NULL;
+@@ -198,8 +287,12 @@ static void gfx_ctx_mali_fbdev_destroy_really(void)
+ 
+ static void gfx_ctx_mali_fbdev_maybe_restart(void)
+ {
+-   if (!(runloop_get_flags() & RUNLOOP_FLAG_SHUTDOWN_INITIATED))
++   if (   !(runloop_get_flags() & RUNLOOP_FLAG_SHUTDOWN_INITIATED)
++       && !(mali_flags & GFX_CTX_MALI_FBDEV_FLAG_RESTART_TRIGGERED))
++   {
++      mali_flags |= GFX_CTX_MALI_FBDEV_FLAG_RESTART_TRIGGERED;
+       frontend_driver_set_fork(FRONTEND_FORK_RESTART);
++   }
+ }
+ 
+ /* TODO/FIXME:
+@@ -248,7 +341,12 @@ static void *gfx_ctx_mali_fbdev_init(void *video_driver)
+ {
+    mali_ctx_data_t *mali = NULL;
+    if (gfx_ctx_mali_fbdev_global)
+-      return gfx_ctx_mali_fbdev_global;
++   {
++      if (mali_apply_override(gfx_ctx_mali_fbdev_global, true))
++         return gfx_ctx_mali_fbdev_global;
++      gfx_ctx_mali_fbdev_destroy_really();
++      return NULL;
++   }
+ 
+ #ifdef HAVE_EGL
+    EGLint n;
+@@ -274,7 +372,7 @@ static void *gfx_ctx_mali_fbdev_init(void *video_driver)
+ #endif
+    if (!(mali = (mali_ctx_data_t*)calloc(1, sizeof(*mali))))
+        return NULL;
+-   if (gfx_ctx_mali_fbdev_get_vinfo(mali))
++   if (gfx_ctx_mali_fbdev_get_vinfo(mali) || !mali_apply_override(mali, false))
+        goto error;
+ 
+ #ifdef HAVE_EGL
+@@ -282,9 +380,15 @@ static void *gfx_ctx_mali_fbdev_init(void *video_driver)
+    mali->egl.use_hw_ctx = true;
+    if (!egl_init_context(&mali->egl, EGL_NONE, EGL_DEFAULT_DISPLAY,
+             &major, &minor, &n, attribs_init, NULL) ||
+-   !egl_create_context(&mali->egl, attribs_create) ||
+-   !egl_create_surface(&mali->egl, &mali->native_window))
++       !egl_create_context(&mali->egl, attribs_create))
+       goto error;
++   if (!egl_create_surface(&mali->egl, &mali->native_window))
++   {
++      if (!mali->mode_saved || !mali_restore_mode(mali) ||
++          gfx_ctx_mali_fbdev_get_vinfo(mali) ||
++          !egl_create_surface(&mali->egl, &mali->native_window))
++         goto error;
++   }
+ #endif
+ 
+    gfx_ctx_mali_fbdev_global = mali;
+@@ -296,7 +400,11 @@ static void *gfx_ctx_mali_fbdev_init(void *video_driver)
+ 
+ error:
+    egl_report_error();
+-   gfx_ctx_mali_fbdev_destroy(mali);
++#ifdef HAVE_EGL
++   egl_destroy(&mali->egl);
++#endif
++   mali_restore_mode(mali);
++   free(mali);
+    return NULL;
+ }
+ 
+@@ -456,4 +564,4 @@ const gfx_ctx_driver_t gfx_ctx_mali_fbdev = {
+    NULL,
+    gfx_ctx_mali_create_surface,
+    gfx_ctx_mali_destroy_surface
+-};
++};
+\ No newline at end of file

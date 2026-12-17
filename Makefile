@@ -1,0 +1,31 @@
+CROSS_COMPILE ?= arm-linux-gnueabihf-
+LIBROOT ?= $(BOARD_SYSROOT)
+ARM = -O2 -mcpu=cortex-a53 -mfpu=neon-fp-armv8 -mfloat-abi=hard -I$(BOARD_SYSROOT)/usr/include
+LINK = -L$(LIBROOT)/usr/lib -Wl,-rpath-link,$(LIBROOT)/usr/lib:$(LIBROOT)/lib
+.PHONY: test cabinet image
+.DEFAULT_GOAL := test
+
+image:
+	python3 build-image.py
+
+test: build/selector
+	python3 tests/catalog.py
+	python3 tests/launch.py
+	python3 tests/copier.py
+	@for f in SYSTEM/sdcard_update.sh SYSTEM/sdl/*.sh; do sh -n "$$f" || exit 1; done
+	bash -n build-flycast.sh
+
+build/json.hpp:
+	mkdir -p build
+	curl -fsSL https://raw.githubusercontent.com/nlohmann/json/v3.11.3/single_include/nlohmann/json.hpp -o $@.tmp
+	printf '%s  %s\n' 9bea4c8066ef4a1c206b2be5a36302f8926f7fdc6087af5d20b417d0cf103ea6 $@.tmp | sha256sum -c -
+	mv $@.tmp $@
+
+build/selector: src/catalog.hpp build/json.hpp
+	$(CXX) -std=c++17 -O2 -Ibuild -DLIST_ONLY -x c++ $< -o $@
+
+cabinet: build/json.hpp
+	test -n "$(BOARD_SYSROOT)"
+	$(CROSS_COMPILE)g++ -Wno-psabi -std=c++17 $(ARM) -Ibuild -static-libstdc++ -static-libgcc src/menu.cpp $(LINK) -lSDL2 -lSDL2_image -lSDL2_ttf -o build/menu
+	$(CROSS_COMPILE)gcc $(ARM) src/volkeys.c $(LINK) -lasound -o build/volkeys
+	$(CROSS_COMPILE)strip build/menu build/volkeys

@@ -1,0 +1,68 @@
+diff --git a/core/imgread/chd.cpp b/core/imgread/chd.cpp
+index 685a469..62514f7 100644
+--- a/core/imgread/chd.cpp
++++ b/core/imgread/chd.cpp
+@@ -111,6 +111,7 @@ bool CHDDisc::TryOpen(const char* file)
+ 	char temp[512];
+ 	u32 temp_len;
+ 	u32 total_frames = 150;
++	bool mil = false;
+ 
+ 	u32 Offset = 0;
+ 
+@@ -149,7 +150,12 @@ bool CHDDisc::TryOpen(const char* file)
+ 			}
+ 		}
+ 
+-		if (tkid!=(tracks.size()+1) || (strcmp(type,"MODE1_RAW")!=0 && strcmp(type,"AUDIO")!=0 && strcmp(type,"MODE1")!=0) || strcmp(subtype,"NONE")!=0 || pregap!=0 || postgap!=0)
++        // Two raw XA data tracks, separate sessions, no stored pregaps.
++        bool xa = tag == CDROM_TRACK_METADATA2_TAG && !strcmp(type,"MODE2_RAW");
++        if (tracks.empty()) mil = xa;
++        if (mil != xa || (mil && tracks.size() >= 2)) return false;
++        if (mil && tracks.size() == 1) total_frames += 6750 + 4500 + 150;
++		if (tkid!=(tracks.size()+1) || (strcmp(type,"MODE1_RAW")!=0 && strcmp(type,"AUDIO")!=0 && strcmp(type,"MODE1")!=0 && !xa) || strcmp(subtype,"NONE")!=0 || pregap!=0 || postgap!=0)
+ 		{
+ 			INFO_LOG(GDROM, "chd: track type %s is not supported", type);
+ 			return false;
+@@ -159,7 +165,7 @@ bool CHDDisc::TryOpen(const char* file)
+       t.StartFAD = total_frames;
+ 		total_frames += frames;
+ 		t.EndFAD = total_frames - 1;
+-		t.ADDR = 0;
++		t.ADDR = mil ? 1 : 0;
+ 		t.CTRL = strcmp(type,"AUDIO") == 0 ? 0 : 4;
+ 		t.file = new CHDTrack(this, t.StartFAD, Offset - t.StartFAD, strcmp(type,"MODE1") ? 2352 : 2048, t.CTRL == 0 && head->version >= 5);
+ 
+@@ -169,6 +175,20 @@ bool CHDDisc::TryOpen(const char* file)
+ 		tracks.push_back(t);
+ 	}
+ 
++    if (mil) {
++        if (tracks.size() != 2) return false;
++        for (unsigned i = 0; i < 2; ++i) {
++            Session session;
++            session.FirstTrack = i+1;
++            session.StartFAD = tracks[i].StartFAD;
++            sessions.push_back(session);
++        }
++        type = CdRom_XA;
++        LeadOut.ADDR = LeadOut.CTRL = 0;
++        EndFAD = LeadOut.StartFAD = total_frames;
++        return true;
++    }
++    if (tracks.size() < 3) return false;
+ 	if (total_frames!=549300 || tracks.size()<3)
+ 		WARN_LOG(GDROM, "WARNING: chd: Total frames is wrong: %u frames in %zu tracks", total_frames, tracks.size());
+ 
+diff --git a/core/libretro/libretro.cpp b/core/libretro/libretro.cpp
+--- a/core/libretro/libretro.cpp
++++ b/core/libretro/libretro.cpp
+@@ -2249,7 +2249,7 @@ const char* retro_get_system_directory(void)
+ 
+ void retro_get_system_info(struct retro_system_info *info)
+ {
+-   info->library_name = "Flycast";
++   info->library_name = "FlycastLite";
+ #ifndef GIT_VERSION
+ #define GIT_VERSION ""
+ #endif

@@ -1,0 +1,56 @@
+"""Check a built image without mounting it or trusting host build files."""
+import json
+import subprocess as sp
+import sys
+from pathlib import Path
+
+
+def out(*cmd):
+    return sp.check_output(cmd, text=True, stderr=sp.PIPE)
+
+
+def verify(image):
+    assert image.is_file(), 'missing flashable image'
+    table = json.loads(out('sfdisk', '-J', image))['partitiontable']
+    assert table['label'] == 'dos' and table['sectorsize'] == 512
+    fat, ext, system = table['partitions']
+    assert [part['type'] for part in (fat, ext, system)] == ['c', '5', '83']
+    assert system['node'].endswith('5') and fat['start'] == 2048
+    assert system['start'] + system['size'] == image.stat().st_size // 512
+    assert image.stat().st_size <= 30_000_000_000
+    drive = f"{image}@@{fat['start'] * 512}"
+    names = set(out('mdir', '-b', '-i', drive, '::/').lower().splitlines())
+    assert names == {'::/games.json', '::/copy-games.sh', *('::/' + d + '/' for d in
+                     'bios dreamcast n64 psp ps1 mame2003 fbneo'.split())}, names
+    entries = out('mdir', '-b', '-s', '-i', drive, '::/').splitlines()
+    assert [x.lower() for x in entries if x.lower().startswith('::/bios/')] == ['::/bios/']
+    assert out('mtype', '-i', drive, '::/copy-games.sh') == Path('GAMES/copy-games.sh').read_text()
+    assert json.loads(out('mtype', '-i', drive, '::/games.json')) == json.loads(Path('GAMES/games.json').read_text())
+    catalog = json.loads(Path('GAMES/games.json').read_text())
+    files = {line[3:] for line in entries
+             if line.startswith('::/') and not line.endswith('/')}
+    covers = files - {'games.json', 'copy-games.sh'}
+    expected = {name.removeprefix('GAMES/') for name in
+                out('git', 'ls-files', '--', 'GAMES/*/*/cover.jpg').splitlines()}
+    assert covers == expected, covers ^ expected
+    assert {Path(name).parent.name for name in covers} <= set(catalog)
+    for name in covers:
+        assert Path(name).name == 'cover.jpg', name
+        data = sp.check_output(['mtype', '-i', drive, '::/' + name])
+        assert data == sp.check_output(['git', 'show', ':GAMES/' + name]), name
+    print(f'PASS {len(covers)} covers and no ROMs or BIOS files')
+    block = f"{image}?offset={system['start'] * 512}"
+    assert 'Inode:' not in out('debugfs', '-R', 'stat /cores/flycast_libretro.so', block)
+    for file in ('sdcard_update.sh', 'sdl/menu', 'retroarch', 'volkeys', 'sdl/frontend.sh', 'sdl/run.sh'):
+        stat = out('debugfs', '-R', 'stat /' + file, block)
+        assert '0755' in stat and stat.split('User:')[1].split()[0] == '0', (file, stat)
+    for file in ['sdcard_update', 'sdl/menu.ttf', 'roms', 'flycast-lite/flycast_libretro.so',
+                 'flycast-lite/system/dc', 'system/PPSSPP/compat.ini', 'saves', 'states'] + [
+            'cores/' + name + '_libretro.so' for name in 'ppsspp mupen64plus_next pcsx_rearmed fbneo mame2003'.split()]:
+        assert 'Inode:' in out('debugfs', '-R', 'stat /' + file, block), file
+    assert out('debugfs', '-R', 'cat /retroarch.cfg', block) == Path('SYSTEM/retroarch.cfg').read_text()
+    print('PASS on-disk partitions, game folders, boot scripts, ARM runtime and settings')
+
+
+if __name__ == '__main__':
+    verify(Path(sys.argv[1]))
