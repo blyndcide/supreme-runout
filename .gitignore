@@ -13,6 +13,12 @@
 !/src/volkeys.c
 !/tests/*.py
 !/patches/*.patch
+!/sources/README.md
+!/sources/build-core.sh
+!/sources/fbneo.tar.gz
+!/sources/mame2003.tar.gz
+!/sources/flycast.tar.gz
+!/sources/SHA256SUMS
 !/build-flycast.sh
 !/GAMES/games.json
 !/GAMES/copy-games.sh

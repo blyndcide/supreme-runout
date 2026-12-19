@@ -1,5 +1,5 @@
 diff --git a/src/common.c b/src/common.c
-index 795788b..d509655 100644
+index 795788b..76122f8 100644
 --- a/src/common.c
 +++ b/src/common.c
 @@ -1457,6 +1457,9 @@ static int open_rom_file(struct rom_load_data *romdata, const struct RomModule *
@@ -12,6 +12,64 @@ index 795788b..d509655 100644
  	/* return the result */
  	return (romdata->file != NULL);
  }
+@@ -1915,6 +1918,45 @@ static int process_disk_entries(struct rom_load_data *romdata, const struct RomM
+ }
+ 
+ 
++/* Double Axle: newer parent sets have a different main program and a
++   complete ADPCM-A dump. Select descriptors only; leave the 0.78 set and
++   all archive contents untouched. Use the normal loader for both sets. */
++ROM_START( dblaxle_new_main )
++	ROM_LOAD16_BYTE( "c78_49-1.2",  0x00000, 0x20000, CRC(a6f0c631) SHA1(371cb7807d2350ceca36fc0fb6a65d3179c011b0) )
++	ROM_LOAD16_BYTE( "c78_51-1.4",  0x00001, 0x20000, CRC(ef24e83b) SHA1(a0bc1d2192bccfcb6f859aa0a27f43cc92080e1e) )
++	ROM_LOAD16_BYTE( "c78_50-1.3",  0x40000, 0x20000, CRC(8b0440f4) SHA1(31f7fcb8acfac13bbf2036670b665744acd37d25) )
++	ROM_LOAD16_BYTE( "c78_53-1.5",  0x40001, 0x20000, CRC(2bb91763) SHA1(a7cd2ac9f3937d88194d7c994d76abc89cc30f4d) )
++ROM_END
++
++ROM_START( dblaxle_full_adpcm )
++	ROM_LOAD( "c78-12.33", 0x000000, 0x100000, CRC(b0267404) SHA1(ffd337336ff9b096e3725f733364762f6e6d3fab) )
++	ROM_LOAD( "c78-13.46", 0x100000, 0x080000, CRC(1b363aa2) SHA1(0aae3988024654e98cc0c784307b1c329c8f0783) )
++ROM_END
++
++static const struct RomModule *dblaxle_entries(int type, const struct RomModule *original)
++{
++	const struct RomModule *alt;
++	mame_file *file;
++	int match;
++
++	if (type == REGION_CPU1)
++		alt = rom_dblaxle_new_main;
++	else if (type == REGION_SOUND1)
++		alt = rom_dblaxle_full_adpcm;
++	else
++		return original;
++
++	/* Identify each revision by its first chip. The normal per-file
++	   size and hash checks still run for every entry in the region. */
++	file = mame_fopen_rom("dblaxle", ROM_GETNAME(alt), ROM_GETHASHDATA(alt));
++	if (!file)
++		return original;
++	match = mame_fsize(file) == ROM_GETLENGTH(alt) &&
++		hash_data_is_equal(ROM_GETHASHDATA(alt), mame_fhash(file), 0);
++	mame_fclose(file);
++	return match ? alt : original;
++}
++
+ /*-------------------------------------------------
+ 	rom_load - new, more flexible ROM
+ 	loading system
+@@ -1988,7 +2030,10 @@ int rom_load(const struct RomModule *romp)
+ 		/* now process the entries in the region */
+ 		if (ROMREGION_ISROMDATA(region))
+ 		{
+-			if (!process_rom_entries(&romdata, region + 1))
++			const struct RomModule *entries = region + 1;
++			if (!strcmp(Machine->gamedrv->name, "dblaxle"))
++				entries = dblaxle_entries(regiontype, entries);
++			if (!process_rom_entries(&romdata, entries))
+ 				return 1;
+ 		}
+ 		else if (ROMREGION_ISDISKDATA(region))
 diff --git a/src/drivers/polepos.c b/src/drivers/polepos.c
 index b1efe9a..ffb582c 100644
 --- a/src/drivers/polepos.c
@@ -84,10 +142,67 @@ index a56ab61..a5211b9 100644
  
  READ_HANDLER( input_port_0_r ) { return readinputport(0); }
 diff --git a/src/mame2003/mame2003.c b/src/mame2003/mame2003.c
-index c1d73ca..80b217e 100644
+index c1d73ca..673cdbc 100644
 --- a/src/mame2003/mame2003.c
 +++ b/src/mame2003/mame2003.c
-@@ -299,10 +299,12 @@ static char *mame2003_strdup(const char *src)
+@@ -10,6 +10,47 @@
+ #include <stdint.h>
+ #include <string/stdstring.h>
+ #include <libretro.h>
++#include <time.h>
++// Keep audio moving by varying only the drawing cadence, never emulation.
++static int runout_adaptive;
++static unsigned phase, reduced, block_frames, block_low, good_blocks;
++static uint64_t last_start, start_block;
++
++static void runout_begin_game(int active)
++{
++    runout_adaptive = active;
++    last_start = start_block = 0;
++    phase = reduced = block_frames = block_low = good_blocks = 0;
++}
++
++static void runout_frame(int active, unsigned fill)
++{
++    struct timespec ts;
++    uint64_t t;
++    if (!runout_adaptive) return;
++    clock_gettime(CLOCK_MONOTONIC, &ts);
++    t = (uint64_t)ts.tv_sec * 1000000 + ts.tv_nsec / 1000;
++    if (last_start && t - last_start > 250000) {
++        block_frames = block_low = 0;
++        start_block = 0;
++    }
++    last_start = t;
++    if (!start_block) start_block = t;
++    // Ignore single-frame jitter. Require five healthy windows to recover.
++    if (block_frames >= 30) {
++        if (t - start_block > 518000 || block_low >= 7) {
++            reduced = 1;
++            good_blocks = 0;
++        } else if (++good_blocks >= 5) {
++            reduced = good_blocks = 0;
++        }
++        block_frames = block_low = 0;
++        start_block = t;
++    }
++    if (active && fill < 33) block_low++;
++    block_frames++;
++    phase++;
++}
+ #include <file/file_path.h>
+ #include <streams/file_stream.h>
+ #include <math.h>
+@@ -230,7 +271,7 @@ void retro_get_system_info(struct retro_system_info *info)
+ #ifndef GIT_VERSION
+ #define GIT_VERSION ""
+ #endif
+-   info->library_version = "0.78" GIT_VERSION;
++   info->library_version = "0.78 Supreme Runout " GIT_VERSION;
+    info->valid_extensions = "zip";
+    info->need_fullpath = true;
+    info->block_extract = true;
+@@ -299,10 +340,12 @@ static char *mame2003_strdup(const char *src)
    return dst;
  }
  
@@ -100,7 +215,18 @@ index c1d73ca..80b217e 100644
  
    if(string_is_empty(game->path))
    {
-@@ -403,6 +405,7 @@ bool retro_load_game(const struct retro_game_info *game)
+@@ -395,14 +438,17 @@ bool retro_load_game(const struct retro_game_info *game)
+ 
+   environ_cb(RETRO_ENVIRONMENT_SET_INPUT_DESCRIPTORS, desc);
+ 
+-  if(!run_game(driverIndex))
++  if(!run_game(driverIndex)) {
++    runout_begin_game(!strcmp(game_driver->name, "dblaxle"));
+     return true;
++  }
+ 
+   return false;
+ }
  
  void retro_reset (void)
  {
@@ -108,15 +234,35 @@ index c1d73ca..80b217e 100644
      machine_reset(); /* use internal core function */
  }
  
-@@ -558,6 +561,7 @@ void retro_run (void)
+@@ -445,6 +491,10 @@ void mame_pause(bool pause)
+ 
+ extern uint8_t frameskip_counter;
+ 
++int runout_draw_policy(void) {
++   if(!runout_adaptive || options.frameskip!=12) return -1;
++   return reduced ? ((phase%2)==0) : ((phase%3)==0);
++}
+ void retro_run (void)
+ {
+ 	int i;
+@@ -558,6 +608,8 @@ void retro_run (void)
          retroJsState[20 + offset] = analogjoy[i][3] < -0x4000 ? 1 : 0;
  	    }
    }
 +   if (!!retroJsState[15] != !!retroJsState[14]) runout_high = !!retroJsState[15];
++   runout_frame(retro_audio_buff_active,retro_audio_buff_occupancy);
     mame_frame();
    if(frameskip_counter <= 11)
      frameskip_counter++;
-@@ -959,6 +963,8 @@ void osd_analogjoy_read(int player,int analog_axis[MAX_ANALOG_AXES], InputCode a
+@@ -573,6 +625,7 @@ void retro_run (void)
+ 
+ void retro_unload_game(void)
+ {
++    runout_begin_game(0);
+     mame_done();
+ 
+     /* Free the path/filename strings we allocated in retro_load_game().
+@@ -959,6 +1012,8 @@ void osd_analogjoy_read(int player,int analog_axis[MAX_ANALOG_AXES], InputCode a
      {
          if (analogjoy[player][i])
              analog_axis[i] = convert_analog_scale(analogjoy[player][i]);
@@ -125,3 +271,179 @@ index c1d73ca..80b217e 100644
      }
  
      analogjoy_input[0] = IPT_AD_STICK_X;
+diff --git a/src/mame2003/video.c b/src/mame2003/video.c
+index d709c0d..20c8cd3 100644
+--- a/src/mame2003/video.c
++++ b/src/mame2003/video.c
+@@ -572,6 +572,7 @@ int osd_skip_this_frame(void)
+ 
+ 	if (pause_action)  return 0;  /* dont skip pause action hack (rendering mame info screens or you wont see them and not know to press a key) */
+ 
++{ extern int runout_draw_policy(void); int skip = runout_draw_policy(); if (skip >= 0) return skip; }
+ /*auto frame skip options */
+ 	if(options.frameskip >0 && options.frameskip >= 12)
+ 	{
+diff --git a/src/vidhrdw/taitoic.c b/src/vidhrdw/taitoic.c
+index e58ed4b..3e0627e 100644
+--- a/src/vidhrdw/taitoic.c
++++ b/src/vidhrdw/taitoic.c
+@@ -4017,7 +4017,8 @@ static void TC0480SCP_bg01_draw(struct mame_bitmap *bitmap,const struct rectangl
+ 		int machine_flip = 0;	/* for  ROT 180 ? */
+ 
+ 		uint16_t screen_width = 512; //cliprect->max_x - cliprect->min_x + 1;
+-		uint16_t min_y = cliprect->min_y;
++		const int direct_row = !rot && cliprect->min_x == 0 && cliprect->max_x == 319 && !strcmp(Machine->gamedrv->name,"dblaxle");
++	uint16_t min_y = cliprect->min_y;
+ 		uint16_t max_y = cliprect->max_y;
+ 
+ 		int width_mask=0x1ff;
+@@ -4079,30 +4080,54 @@ static void TC0480SCP_bg01_draw(struct mame_bitmap *bitmap,const struct rectangl
+ 
+ 			x_step = zoomx;
+ 
+-			if (flags & TILEMAP_IGNORE_TRANSPARENCY)
++			/* Double Axle only consumes the visible prefix of each 512-pixel row.
++			   Merge sampling, transparency and priority writes without a scratch copy. */
++			if (direct_row)
+ 			{
+-				for (i=0; i<screen_width; i++)
+-				{
+-					*dst16++ = src16[(x_index >> 16) &width_mask];
+-					x_index += x_step;
+-				}
++			    uint16_t *out = (uint16_t *)bitmap->line[y];
++			    uint8_t *pri = (uint8_t *)priority_bitmap->line[y];
++			    uint32_t u = (uint32_t)x_index;
++			    if (flags & TILEMAP_IGNORE_TRANSPARENCY) {
++			        for (i=0; i<=cliprect->max_x; i++, u+=(uint32_t)x_step)
++			            out[i] = src16[(u >> 16) & width_mask];
++			        memset(pri,priority,cliprect->max_x+1);
++			    } else {
++			        for (i=0; i<=cliprect->max_x; i++, u+=(uint32_t)x_step) {
++			            int pos = (u >> 16) & width_mask;
++			            if (tsrc[pos] && src16[pos] < 0x7fff) {
++			                out[i] = src16[pos];
++			                pri[i] = priority;
++			            }
++			        }
++			    }
+ 			}
+ 			else
+ 			{
+-				for (i=0; i<screen_width; i++)
++				if (flags & TILEMAP_IGNORE_TRANSPARENCY)
+ 				{
+-					if (tsrc[(x_index >> 16) &width_mask])
++					for (i=0; i<screen_width; i++)
++					{
+ 						*dst16++ = src16[(x_index >> 16) &width_mask];
+-					else
+-						*dst16++ = 0x8000;
+-					x_index += x_step;
++						x_index += x_step;
++					}
++				}
++				else
++				{
++					for (i=0; i<screen_width; i++)
++					{
++						if (tsrc[(x_index >> 16) &width_mask])
++							*dst16++ = src16[(x_index >> 16) &width_mask];
++						else
++							*dst16++ = 0x8000;
++						x_index += x_step;
++					}
+ 				}
+-			}
+ 
+-			if (flags & TILEMAP_IGNORE_TRANSPARENCY)
+-				taitoic_drawscanline(bitmap,0,y,scanline,0,rot,priority,cliprect);
+-			else
+-				taitoic_drawscanline(bitmap,0,y,scanline,1,rot,priority,cliprect);
++				if (flags & TILEMAP_IGNORE_TRANSPARENCY)
++					taitoic_drawscanline(bitmap,0,y,scanline,0,rot,priority,cliprect);
++				else
++					taitoic_drawscanline(bitmap,0,y,scanline,1,rot,priority,cliprect);
++			}
+ 
+ 			y_index += zoomy;
+ 			if (!machine_flip) y++; else y--;
+@@ -4169,6 +4194,7 @@ static void TC0480SCP_bg23_draw(struct mame_bitmap *bitmap,const struct rectangl
+ 	int machine_flip = 0;	/* for  ROT 180 ? */
+ 
+ 	uint16_t screen_width = 512; //cliprect->max_x - cliprect->min_x + 1;
++	const int direct_row = !rot && cliprect->min_x == 0 && cliprect->max_x == 319 && !strcmp(Machine->gamedrv->name,"dblaxle");
+ 	uint16_t min_y = cliprect->min_y;
+ 	uint16_t max_y = cliprect->max_y;
+ 
+@@ -4268,30 +4294,54 @@ static void TC0480SCP_bg23_draw(struct mame_bitmap *bitmap,const struct rectangl
+ 		tsrc  = (uint8_t *)transbitmap->line[src_y_index];
+ 		dst16 = scanline;
+ 
+-		if (flags & TILEMAP_IGNORE_TRANSPARENCY)
++		/* Double Axle only consumes the visible prefix of each 512-pixel row.
++		   Merge sampling, transparency and priority writes without a scratch copy. */
++		if (direct_row)
+ 		{
+-			for (i=0; i<screen_width; i++)
+-			{
+-				*dst16++ = src16[(x_index >> 16) &width_mask];
+-				x_index += x_step;
+-			}
++		    uint16_t *out = (uint16_t *)bitmap->line[y];
++		    uint8_t *pri = (uint8_t *)priority_bitmap->line[y];
++		    uint32_t u = (uint32_t)x_index;
++		    if (flags & TILEMAP_IGNORE_TRANSPARENCY) {
++		        for (i=0; i<=cliprect->max_x; i++, u+=(uint32_t)x_step)
++		            out[i] = src16[(u >> 16) & width_mask];
++		        memset(pri,priority,cliprect->max_x+1);
++		    } else {
++		        for (i=0; i<=cliprect->max_x; i++, u+=(uint32_t)x_step) {
++		            int pos = (u >> 16) & width_mask;
++		            if (tsrc[pos] && src16[pos] < 0x7fff) {
++		                out[i] = src16[pos];
++		                pri[i] = priority;
++		            }
++		        }
++		    }
+ 		}
+ 		else
+ 		{
+-			for (i=0; i<screen_width; i++)
++			if (flags & TILEMAP_IGNORE_TRANSPARENCY)
+ 			{
+-				if (tsrc[(x_index >> 16) &width_mask])
++				for (i=0; i<screen_width; i++)
++				{
+ 					*dst16++ = src16[(x_index >> 16) &width_mask];
+-				else
+-					*dst16++ = 0x8000;
+-				x_index += x_step;
++					x_index += x_step;
++				}
++			}
++			else
++			{
++				for (i=0; i<screen_width; i++)
++				{
++					if (tsrc[(x_index >> 16) &width_mask])
++						*dst16++ = src16[(x_index >> 16) &width_mask];
++					else
++						*dst16++ = 0x8000;
++					x_index += x_step;
++				}
+ 			}
+-		}
+ 
+-		if (flags & TILEMAP_IGNORE_TRANSPARENCY)
+-			taitoic_drawscanline(bitmap,0,y,scanline,0,rot,priority,cliprect);
+-		else
+-			taitoic_drawscanline(bitmap,0,y,scanline,1,rot,priority,cliprect);
++			if (flags & TILEMAP_IGNORE_TRANSPARENCY)
++				taitoic_drawscanline(bitmap,0,y,scanline,0,rot,priority,cliprect);
++			else
++				taitoic_drawscanline(bitmap,0,y,scanline,1,rot,priority,cliprect);
++		}
+ 
+ 		y_index += zoomy;
+ 		if (!machine_flip) y++; else y--;

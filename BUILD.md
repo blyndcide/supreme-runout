@@ -26,12 +26,14 @@ Use an ARM hard-float toolchain (tested with GCC 8.3), SDL2, SDL2_image, SDL2_tt
 
 `make cabinet` builds `build/menu` and `build/volkeys`. Install them as `SYSTEM/sdl/menu` and `SYSTEM/volkeys`. Supply a licensed TrueType font as `SYSTEM/sdl/menu.ttf` (tested with DejaVu Sans Condensed).
 
-## Emulator patches
+## Emulator sources and patches
+
+The release builds of FBNeo, Supreme Runout Arcade 0.78 (based on MAME 2003) and Flycast Lite come from the [modified source archives](sources/README.md). Those archives already include the patches. To start from upstream instead:
 
 Apply each patch with `git apply` in a clean checkout of the linked revision. Retain upstream notices and license terms.
 
-- [FBNeo](https://github.com/libretro/FBNeo/tree/e1be567154d9257682073ab3c83c8869659a6736): `patches/fbneo.patch` gives Out Run and Rad Rally separate low and high inputs. Build the libretro target in `src/burner/libretro` with `platform=rpi3 USE_CYCLONE=0`.
-- [MAME 2003](https://github.com/libretro/mame2003-libretro/tree/6db8b53904ec210b09f998b9e2299d650c6d7614): `patches/mame2003.patch` includes cabinet controls and checks `polepos1.zip` for missing Pole Position files without rewriting archives. Build with `platform=rpi3`.
+- [FBNeo](https://github.com/libretro/FBNeo/tree/e1be567154d9257682073ab3c83c8869659a6736): `patches/fbneo.patch` adds separate low and high inputs, faster System 32 rendering and CPU paths, and adaptive drawing for Rad Rally. Build the libretro target in `src/burner/libretro` with `platform=rpi3 USE_CYCLONE=0`.
+- [MAME 2003](https://github.com/libretro/mame2003-libretro/tree/6db8b53904ec210b09f998b9e2299d650c6d7614): `patches/mame2003.patch` adds cabinet controls, Double Axle rendering and sound improvements, and checks `polepos1.zip` for missing Pole Position files without rewriting archives. Build with `platform=rpi3`.
 
 Keep the matching game remaps with both cores. Lever up selects low and down selects high. OutRunners uses its own shift buttons.
 
@@ -43,6 +45,6 @@ Keep the matching game remaps with both cores. Lever up selects low and down sel
 
 `GAMES` maps to FAT32 partition 1. `SYSTEM` maps to ext4 logical partition 5, mounted at `/mnt`. Preserve the empty `sdcard_update` marker and executable script. Create the `roms` mount point and writable save and state directories, including the separate Flycast Lite directories. The builder supplies the runtime. Users add their own firmware under `GAMES/bios/` (see README). Flycast Lite uses `SYSTEM/flycast-lite/system/dc/dc_boot.bin` if present and ReIOS otherwise.
 
-The pinned runtime uses PPSSPP v1.17.1, not the experimental PPSSPP patch above. PSP flash fonts are omitted. Flycast Lite includes diagnostic code not present in the patch. The patches alone are not complete corresponding source for distribution. Review noncommercial restrictions (including FBNeo and MAME 2003) before publishing the repository.
+The pinned runtime uses PPSSPP v1.17.1, not the experimental PPSSPP patch above. PSP flash fonts are omitted. Review noncommercial restrictions (including FBNeo and MAME 2003) before publishing the repository.
 
 The SD image belongs in GitHub Releases, not in this repository. Build it from a clean filesystem, not a used card. Confirm redistribution rights for cover art before publishing. Review component licenses and package required notices and corresponding source before distribution.

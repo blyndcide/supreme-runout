@@ -1,11 +1,11 @@
 # Supreme Runout
 
-Play arcade and console racing games on the **Arcade1Up OutRun Supreme** with the original wheel, pedals and shifter. No board replacement or firmware flashing is needed. All 92 preconfigured games can fit on a 32 GB SD card when you use CHD files for PlayStation and Dreamcast games.
+Play arcade and console racing games on the **Arcade1Up OutRun Supreme** with the original wheel, pedals and shifter. No board replacement or firmware flashing is needed. Some custom game control configuration is included. Bring your own ROMs and BIOS files.
 
 ## Quick start
 
-1. **[Download the SD card image](https://github.com/blyndcide/supreme-runout/releases/download/v1.03/supreme-runout.img.zip)** or [build it yourself](BUILD.md). Extract the ZIP, then flash `supreme-runout.img` to a 32 GB or larger card with [balenaEtcher](https://etcher.balena.io/) or [Win32 Disk Imager](https://sourceforge.net/projects/win32diskimager/). **Flashing erases the card.** Verify the write before continuing.
-2. **Add your games.** Open `GAMES` and put each ROM in its matching folder. All 92 game folders are already there. If Windows asks to format `SYSTEM`, **cancel**.
+1. **[Download the SD card image](https://github.com/blyndcide/supreme-runout/releases/download/v1.04/supreme-runout.img.zip)** or [build it yourself](BUILD.md). Extract the ZIP, then flash `supreme-runout.img` to a 32 GB or larger card with [balenaEtcher](https://etcher.balena.io/) or [Win32 Disk Imager](https://sourceforge.net/projects/win32diskimager/). **Flashing erases the card.** Verify the write before continuing.
+2. **Add your games.** Open `GAMES` and put each ROM in its matching folder. The game folders are already there. If Windows asks to format `SYSTEM`, **cancel**.
 3. **Play.** Safely eject the card and insert it with the cabinet powered off. Power on, turn the wheel to browse and press **Start** or step on the gas.
 
 ```text
@@ -20,6 +20,14 @@ GAMES/
 ```
 
 The menu finds games automatically. The folder name is the display title. Cover art is optional: use `cover.jpg`, `cover.jpeg` or `cover.png`.
+
+## Arcade changes in 1.04
+
+OutRunners and Rad Rally use a faster System 32 renderer. Double Axle has smoother audio and supports two ROM revisions. The performance logger has been removed.
+
+- **Double Axle:** Put one unmodified `dblaxle.zip` in `GAMES/mame2003/Double Axle/`. The newer parent set includes the complete sound data and plays a little differently. The older 0.78 set still works but can have missing sounds. No separate sound file is needed.
+- **Pole Position I and II:** For split sets, keep the companion `polepos1.zip` beside the selected game ZIP. Don't merge or rename the archives.
+- **Two-speed shifter:** On supported arcade games, push up for low and pull down for high. Returning to center keeps the selected gear. OutRunners uses separate shift inputs.
 
 ## BIOS files
 
@@ -78,6 +86,8 @@ The cab's H616 board only has **256 MB of RAM**. The wheel menu exits before eac
 A patch to RetroArch's Mali video driver lets you set the framebuffer resolution per game using RetroArch overrides. The menu returns to 1280×1024 when you exit a game.
 
 **Flycast Lite** is a custom [Flycast](https://github.com/libretro/flycast/tree/8e4fa54) build compiled to use less memory than current releases. It adds support for MIL-CD images converted from CDI to CHD.
+
+[Modified core sources and build instructions](sources/README.md) are included for FinalBurn Neo, the MAME 2003 derivative and Flycast Lite.
 
 ## Credits
 
