@@ -17,6 +17,8 @@
 !/GAMES/games.json
 !/GAMES/copy-games.sh
 !/GAMES/*/*/cover.jpg
+!/GAMES/*/*/.gitkeep
+!/GAMES/bios/.gitkeep
 !/SYSTEM/sdcard_update
 !/SYSTEM/sdcard_update.sh
 !/SYSTEM/sdl/*.sh

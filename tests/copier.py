@@ -24,6 +24,27 @@ with tempfile.TemporaryDirectory() as tmp:
         assert (card / 'mame2003' / title / 'namco51.zip').is_file()
     for name in ('random.zip', 'fzerox.z64', 'diddyracing.z64', 'daytona.cdi'):
         assert not list(card.rglob(name)), name
+    empty = card / 'fbneo/Out Run (Rev B)/outrun.zip'
+    empty.write_bytes(b'')
     (src / 'crazytaxi.chd').write_bytes(b'changed')
+    run()
+    assert empty.read_bytes() == b'game', 'empty ZIP was skipped'
+    import os
+    sync = Path(tmp) / 'sync'
+    def fault(body):
+        empty.write_bytes(b'')
+        sync.write_text('#!/bin/sh\nif [ "$1" = --help ]; then echo --file-system; exit 0; fi\n' + body + '\n')
+        sync.chmod(0o755)
+        result = subprocess.run(['sh', script], input=f'{src}\ny\n', text=True,
+                                env=dict(os.environ, PATH=tmp + ':' + os.environ['PATH'], DEST=str(empty)),
+                                capture_output=True)
+        assert result.returncode and 'Done.' not in result.stdout, result
+        return result
+    fault('exit 1')
+    assert 'outrun.zip' in fault('printf x > "$DEST"').stderr
+    empty.write_bytes(b'')
+    (src / 'outrun.zip').write_bytes(b'')
+    assert 'Empty source' in fault('exit 0').stderr
+    (src / 'outrun.zip').write_bytes(b'game')
     run()
     assert (card / 'dreamcast/Crazy Taxi/crazytaxi.chd').read_bytes() == b'game'

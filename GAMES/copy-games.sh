@@ -140,7 +140,14 @@ copy() {
     src=$folder/$1
     dest=$card/$2/${3:-$1}
     [ -f "$src" ] && [ ! -L "$src" ] || return 0
-    [ ! -e "$dest" ] && [ ! -L "$dest" ] || return 0
+    [ ! -L "$dest" ] || return 0
+    if [ -e "$dest" ]; then
+        [ -f "$dest" ] && [ ! -s "$dest" ] || return 0
+    fi
+    if [ ! -s "$src" ]; then
+        echo "Empty source file: $src" >&2
+        exit 1
+    fi
     [ ! -L "$card/${2%%/*}" ] && [ ! -L "$card/$2" ] || return 0
     if [ "$mode" = preview ]; then
         printf '%s -> %s/%s\n' "$1" "$2" "${3:-$1}"
@@ -150,10 +157,21 @@ copy() {
     printf 'Copying %s\n' "$1"
     mkdir -p "$card/$2"
     partial=$(mktemp "$card/$2/.copy-XXXXXXXX")
+    size=$(wc -c < "$src")
     cp "$src" "$partial"
-    mv -n "$partial" "$dest"
+    actual=$(wc -c < "$partial")
+    if [ "$actual" -ne "$size" ] || [ "$size" -eq 0 ]; then
+        echo "Incomplete copy: $dest" >&2
+        exit 1
+    fi
+    if [ -f "$dest" ] && [ ! -L "$dest" ] && [ ! -s "$dest" ]; then
+        mv -f "$partial" "$dest"
+    else
+        mv -n "$partial" "$dest"
+    fi
     [ ! -e "$partial" ] || exit 1
     partial=''
+    printf '%s:%s\n' "$size" "$2/${3:-$1}" >> "$manifest"
 }
 
 card=$(cd -- "$(dirname -- "$0")" && pwd -P)
@@ -173,7 +191,35 @@ printf 'Copy %s files to %s? [y/N] ' "$count" "$card"
 IFS= read -r answer
 case $answer in y|Y|yes|Yes) ;; *) exit 0 ;; esac
 partial=''
-trap 'if [ -n "$partial" ]; then rm -f "$partial"; fi' EXIT
+manifest=$(mktemp "${TMPDIR:-/tmp}/runout-XXXXXXXX")
+trap 'rm -f "$manifest"; if [ -n "$partial" ]; then rm -f "$partial"; fi' EXIT
 mode=copy
 files
-echo 'Done. Safely eject the card before removing it.'
+echo 'Finishing writes to SD card. Do not remove...'
+# On Linux use syncfs so filesystem write errors reach the caller.
+flush_card() {
+    if sync --help 2>&1 | grep -q -- '--file-system'; then
+        sync -f "$card"
+    else
+        sync
+    fi
+}
+if ! flush_card; then
+    echo 'Failed to flush writes. Check your SD card.' >&2
+    exit 1
+fi
+echo 'Verifying copied files...'
+verified=0
+while IFS=: read -r expected path; do
+    dest=$card/$path
+    if [ ! -f "$dest" ] || [ -L "$dest" ] || ! actual=$(wc -c < "$dest") || [ "$actual" -ne "$expected" ]; then
+        echo "Verification failed: $dest" >&2
+        exit 1
+    fi
+    verified=$((verified + 1))
+done < "$manifest"
+if [ "$verified" -ne "$count" ]; then
+    echo 'Not all selected files were verified. Check your card and source folder.' >&2
+    exit 1
+fi
+echo 'Done. You may now safely eject the SD card.'

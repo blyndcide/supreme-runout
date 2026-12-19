@@ -32,7 +32,12 @@ def verify(image):
     folders = [entry[3:-1] for entry in entries if entry.endswith('/') and entry.count('/') == 3]
     assert len(folders) == len(catalog), (len(folders), len(catalog))
     assert {Path(name).name for name in folders} == set(catalog)
-    print(f'PASS {len(folders)} preconfigured game folders')
+    tracked = out('git', 'ls-files', '-z', '--', 'GAMES').strip('\0').split('\0')
+    source_dirs = {str(parent.relative_to('GAMES')) for name in tracked
+                   for parent in Path(name).parents if len(parent.parts) > 1}
+    image_dirs = {entry[3:-1] for entry in entries if entry.endswith('/')}
+    assert source_dirs == image_dirs, sorted(source_dirs ^ image_dirs)
+    print(f'PASS {len(folders)} preconfigured game folders and Git directory parity')
     covers = files - {'games.json', 'copy-games.sh'}
     expected = {name.removeprefix('GAMES/') for name in
                 out('git', 'ls-files', '--', 'GAMES/*/*/cover.jpg').splitlines()}
