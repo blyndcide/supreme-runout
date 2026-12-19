@@ -1,0 +1,127 @@
+diff --git a/src/common.c b/src/common.c
+index 795788b..d509655 100644
+--- a/src/common.c
++++ b/src/common.c
+@@ -1457,6 +1457,9 @@ static int open_rom_file(struct rom_load_data *romdata, const struct RomModule *
+ 			romdata->file = mame_fopen_rom(drv->name, ROM_GETNAME(romp), ROM_GETHASHDATA(romp));
+   }
+ 
++    /* Allow the original split archives; retain MAME's expected hashes. */
++    if (!romdata->file && (!strcmp(Machine->gamedrv->name,"polepos") || !strcmp(Machine->gamedrv->name,"polepos2")))
++        romdata->file = mame_fopen_rom("polepos1", ROM_GETNAME(romp), ROM_GETHASHDATA(romp));
+ 	/* return the result */
+ 	return (romdata->file != NULL);
+ }
+diff --git a/src/drivers/polepos.c b/src/drivers/polepos.c
+index b1efe9a..ffb582c 100644
+--- a/src/drivers/polepos.c
++++ b/src/drivers/polepos.c
+@@ -200,7 +200,7 @@ MEMORY_END
+ INPUT_PORTS_START( polepos )
+ 	PORT_START	/* IN0 - Mostly Fake - Handled by the MCU */
+ 	PORT_BIT( 0x01, IP_ACTIVE_HIGH, IPT_UNUSED )
+-	PORT_BITX(0x02, IP_ACTIVE_HIGH, IPT_BUTTON1 | POLEPOS_TOGGLE, "Gear Change", KEYCODE_SPACE, IP_JOY_DEFAULT ) /* Gear */
++	PORT_BITX(0x02, IP_ACTIVE_HIGH, IPT_BUTTON1 | POLEPOS_TOGGLE, "Gear Change", IP_KEY_DEFAULT, IP_JOY_DEFAULT ) /* Gear */
+ 	PORT_BIT( 0x04, IP_ACTIVE_LOW, IPT_UNUSED )
+ 	PORT_DIPNAME( 0x08, 0x08, "Display Shift" )
+ 	PORT_DIPSETTING(	0x00, DEF_STR( Off ) )
+@@ -274,7 +274,7 @@ INPUT_PORTS_END
+ INPUT_PORTS_START( polepos2 )
+ 	PORT_START	/* IN0 - Mostly Fake - Handled by the MCU */
+ 	PORT_BIT( 0x01, IP_ACTIVE_HIGH, IPT_UNUSED )
+-	PORT_BITX(0x02, IP_ACTIVE_HIGH, IPT_BUTTON1 | POLEPOS_TOGGLE, "Gear Change", KEYCODE_SPACE, IP_JOY_DEFAULT ) /* Gear */
++	PORT_BITX(0x02, IP_ACTIVE_HIGH, IPT_BUTTON1 | POLEPOS_TOGGLE, "Gear Change", IP_KEY_DEFAULT, IP_JOY_DEFAULT ) /* Gear */
+ 	PORT_BIT( 0x04, IP_ACTIVE_LOW, IPT_UNUSED )
+ 	PORT_DIPNAME( 0x08, 0x08, "Display Shift" )
+ 	PORT_DIPSETTING(	0x00, DEF_STR( Off ) )
+diff --git a/src/inptport.c b/src/inptport.c
+index a56ab61..a5211b9 100644
+--- a/src/inptport.c
++++ b/src/inptport.c
+@@ -1956,6 +1956,23 @@ void update_analog_port(int port)
+ 		delta = -delta;
+ 	}
+ 
++	if (type == IPT_DIAL || type == IPT_DIAL_V)
++	{
++		static int dial_accum[MAX_INPUT_PORTS];
++		int ax = analog_current_axis[player][axis];
++		if (ax != 0)
++		{
++			int scaled = ax * 7 + dial_accum[port];
++			int step = scaled / 128;
++			dial_accum[port] = scaled - step * 128;
++			delta += step;
++		}
++		else
++		{
++			dial_accum[port] = 0;
++		}
++	}
++
+ 	if (in->type & IPF_REVERSE) delta = -delta;
+ 
+ 	if (is_gun)
+@@ -2562,7 +2579,19 @@ int readinputport(int port)
+ 		scale_analog_port(port);
+ 	}
+ 
+-	return input_port_value[port];
++    /* Only override the physical gear-switch bit, after MAME input mapping. */
++    {
++        extern int runout_high;
++        const char *name = Machine->gamedrv->name;
++        int v = input_port_value[port];
++        if (port == 0 && (!strcmp(name,"polepos") || !strcmp(name,"polepos2")))
++            return (v & ~2) | (runout_high ? 2 : 0);
++        if (port == 3 && (!strcmp(name,"contcirc") || !strcmp(name,"chasehq")))
++            return (v & ~16) | (runout_high ? 0 : 16);
++        if (port == 2 && !strcmp(name,"dblaxle"))
++            return (v & ~2) | (runout_high ? 2 : 0);
++        return v;
++    }
+ }
+ 
+ READ_HANDLER( input_port_0_r ) { return readinputport(0); }
+diff --git a/src/mame2003/mame2003.c b/src/mame2003/mame2003.c
+index c1d73ca..80b217e 100644
+--- a/src/mame2003/mame2003.c
++++ b/src/mame2003/mame2003.c
+@@ -299,10 +299,12 @@ static char *mame2003_strdup(const char *src)
+   return dst;
+ }
+ 
++int runout_high;
+ bool retro_load_game(const struct retro_game_info *game)
+ {
+   int              driverIndex    = 0;
+   char             *driver_lookup = NULL;
++  runout_high = 0;
+ 
+   if(string_is_empty(game->path))
+   {
+@@ -403,6 +405,7 @@ bool retro_load_game(const struct retro_game_info *game)
+ 
+ void retro_reset (void)
+ {
++    runout_high = 0;
+     machine_reset(); /* use internal core function */
+ }
+ 
+@@ -558,6 +561,7 @@ void retro_run (void)
+         retroJsState[20 + offset] = analogjoy[i][3] < -0x4000 ? 1 : 0;
+ 	    }
+   }
++   if (!!retroJsState[15] != !!retroJsState[14]) runout_high = !!retroJsState[15];
+    mame_frame();
+   if(frameskip_counter <= 11)
+     frameskip_counter++;
+@@ -959,6 +963,8 @@ void osd_analogjoy_read(int player,int analog_axis[MAX_ANALOG_AXES], InputCode a
+     {
+         if (analogjoy[player][i])
+             analog_axis[i] = convert_analog_scale(analogjoy[player][i]);
++        else
++            analog_axis[i] = 0;
+     }
+ 
+     analogjoy_input[0] = IPT_AD_STICK_X;

@@ -30,6 +30,11 @@ Use an ARM hard-float toolchain (tested with GCC 8.3), SDL2, SDL2_image, SDL2_tt
 
 Apply each patch with `git apply` in a clean checkout of the linked revision. Retain upstream notices and license terms.
 
+- [FBNeo](https://github.com/libretro/FBNeo/tree/e1be567154d9257682073ab3c83c8869659a6736): `patches/fbneo.patch` gives Out Run and Rad Rally separate low and high inputs. Build the libretro target in `src/burner/libretro` with `platform=rpi3 USE_CYCLONE=0`.
+- [MAME 2003](https://github.com/libretro/mame2003-libretro/tree/6db8b53904ec210b09f998b9e2299d650c6d7614): `patches/mame2003.patch` includes cabinet controls and checks `polepos1.zip` for missing Pole Position files without rewriting archives. Build with `platform=rpi3`.
+
+Keep the matching game remaps with both cores. Lever up selects low and down selects high. OutRunners uses its own shift buttons.
+
 - [RetroArch](https://github.com/libretro/RetroArch/tree/d9b9d6edd114627615f8de2844e45d76a63d41f7): `patches/retroarch.patch` adds Mali framebuffer overrides.
 - [Flycast](https://github.com/libretro/flycast/tree/8e4fa54e26232d6d54d3b0adca163ae7e617b9bd): `patches/flycast.patch` adds two-session MIL-CD support and a separate core name. Set `FLYCAST_SRC` to the patched checkout and run `./build-flycast.sh` with the above toolchain and target libmali. Install the resulting `flycast_libretro.so` from the parent of the checkout in `SYSTEM/flycast-lite/`.
 - [PPSSPP](https://github.com/hrydgard/ppsspp/tree/f693ca18084e0860948d8d0312bce69a0c85d01f): `patches/ppsspp.patch` includes ARM compatibility, shader cache and rendering fixes and additional CPU clocks.

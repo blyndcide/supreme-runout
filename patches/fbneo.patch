@@ -1,0 +1,35 @@
+diff --git a/src/burn/burn_shift.cpp b/src/burn/burn_shift.cpp
+index 2eb7e46..da827df 100644
+--- a/src/burn/burn_shift.cpp
++++ b/src/burn/burn_shift.cpp
+@@ -268,6 +268,13 @@ void BurnShiftInitDefault()
+ 
+ INT32 BurnShiftInputCheckToggle(UINT8 shiftinput)
+ {
++    const char *game = BurnDrvGetTextA(DRV_NAME);
++    if (game && (!strcmp(game,"outrun") || !strcmp(game,"radr"))) {
++        extern int RunoutGear(int);
++        int next = RunoutGear(bBurnShiftStatus);
++        if (next != bBurnShiftStatus) BurnShiftSetStatus(next);
++        return bBurnShiftStatus;
++    }
+ 	if (prev_shift != shiftinput && shiftinput) {
+ 		bBurnShiftStatus = !bBurnShiftStatus;
+ 		BurnShiftSetStatus(bBurnShiftStatus);
+diff --git a/src/burner/libretro/retro_input.cpp b/src/burner/libretro/retro_input.cpp
+index 1f632c6..90686bd 100644
+--- a/src/burner/libretro/retro_input.cpp
++++ b/src/burner/libretro/retro_input.cpp
+@@ -446,6 +446,12 @@ static inline int input_cb_wrapper(unsigned port, unsigned device, unsigned inde
+ 	}
+ }
+ 
++int RunoutGear(int previous) {
++    bool hi = input_cb_wrapper(0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_R3) != 0;
++    bool lo = input_cb_wrapper(0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_L3) != 0;
++    return hi == lo ? previous : hi;
++}
++
+ // Deadzone when faking digital controls through analog sticks
+ #define FAKE_ANALOG_DEADZONE 10000
+ 
