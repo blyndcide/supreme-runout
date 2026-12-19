@@ -4,7 +4,7 @@ Play arcade and console racing games on the **Arcade1Up OutRun Supreme** with th
 
 ## Quick start
 
-1. **[Download the SD card image](https://github.com/blyndcide/supreme-runout/releases/download/v1.04/supreme-runout.img.zip)** or [build it yourself](BUILD.md). Extract the ZIP, then flash `supreme-runout.img` to a 32 GB or larger card with [balenaEtcher](https://etcher.balena.io/) or [Win32 Disk Imager](https://sourceforge.net/projects/win32diskimager/). **Flashing erases the card.** Verify the write before continuing.
+1. **[Download the SD card image](https://github.com/blyndcide/supreme-runout/releases/download/v1.05/supreme-runout.img.zip)** or [build it yourself](BUILD.md). Extract the ZIP, then flash `supreme-runout.img` to a 32 GB or larger card with [balenaEtcher](https://etcher.balena.io/) or [Win32 Disk Imager](https://sourceforge.net/projects/win32diskimager/). **Flashing erases the card.** Verify the write before continuing.
 2. **Add your games.** Open `GAMES` and put each ROM in its matching folder. The game folders are already there. If Windows asks to format `SYSTEM`, **cancel**.
 3. **Play.** Safely eject the card and insert it with the cabinet powered off. Power on, turn the wheel to browse and press **Start** or step on the gas.
 
@@ -21,7 +21,9 @@ GAMES/
 
 The menu finds games automatically. The folder name is the display title. Cover art is optional: use `cover.jpg`, `cover.jpeg` or `cover.png`.
 
-## Dreamcast and NAOMI changes for 1.05 (unreleased)
+## What's new in 1.05
+
+The loading screen now shows how to return to the game selector: hold the yellow button and tap the left orange button twice within three seconds.
 
 **Crazy Taxi** is the only supported NAOMI game. Put the unmodified split-set `crzytaxi.zip` in `GAMES/dreamcast/Crazy Taxi (NAOMI)/` and `naomi.zip` in `GAMES/bios/`. Keep both zipped. The copy script recognizes both names. The Dreamcast version stays in `GAMES/dreamcast/Crazy Taxi/` as `crazytaxi.chd`. Use the exact folder and file names for the arcade memory settings and controls.
 
