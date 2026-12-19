@@ -31,7 +31,7 @@ vector<string> children(const string& dir,bool directories){
 }
 struct Platform {string folder,core;vector<string> formats;};
 const Platform platforms[]={
- {"dreamcast","flycast-lite",{"m3u","gdi","cue","chd","cdi"}},
+ {"dreamcast","flycast-lite",{"m3u","gdi","cue","chd","cdi","zip"}},
  {"ps1","pcsx_rearmed",{"m3u","cue","ccd","toc","chd","pbp","iso","img","mdf","cbn","bin"}},
  {"psp","ppsspp",{"iso","cso","pbp","chd"}},
  {"n64","mupen64plus_next",{"z64","n64","v64","ndd","bin"}},

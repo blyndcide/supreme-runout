@@ -1,3 +1,306 @@
+diff --git a/core/hw/naomi/naomi_cart.cpp b/core/hw/naomi/naomi_cart.cpp
+index 1852ede..d422f44 100644
+--- a/core/hw/naomi/naomi_cart.cpp
++++ b/core/hw/naomi/naomi_cart.cpp
+@@ -180,6 +180,218 @@ error:
+ 	return false;
+ }
+ 
++#ifdef __linux__
++#include <sys/syscall.h>
++#include <sys/vfs.h>
++#include <sys/stat.h>
++
++// Private mappings preserve the normal linear ROM view (including DMA across
++// boundaries). Only the ZIP loader needs to know about the sparse layout.
++class SparseTaxiCart final : public M2Cartridge
++{
++    static constexpr u32 block = 64 * 1024;
++    u32 cursor = 0, ffCount = 0, zeroCount = 0;
++    int fillFd = -1;
++    std::unique_ptr<u8[]> scratch;
++
++
++    // Keep the original boot-heavy mapping separate. In the optional second
++    // file, back only two regions not observed after startup in route traces.
++    // These are still readable via MAP_PRIVATE if another scene needs them.
++    static constexpr u32 coldStart = 4U << 20, coldEnd = 88U << 20;
++    static constexpr u32 extraEnd = 118U << 20;
++    bool cold[extraEnd / block] = {};
++    bool extraTried = false;
++    bool cacheTried = false;
++
++    bool transfer(int fd, bool writing) {
++        for (u32 i = coldStart / block; i < extraEnd / block; ++i) {
++            if (!cold[i]) continue;
++            u8 *src = RomPtr + i * block;
++            u8 *buf = scratch.get();
++            for (u32 done = 0; done < block;) {
++                ssize_t n = writing ? write(fd, src + done, block - done)
++                                    : read(fd, buf + done, block - done);
++                if (n < 0 && errno == EINTR) continue;
++                if (n <= 0) return false;
++                done += n;
++            }
++            if (!writing && memcmp(buf, src, block)) return false;
++        }
++        return true;
++    }
++
++    void backData(const char *path, const char *kind) {
++        if (!path || !*path || RomSize != (136U << 20)) return;
++        u32 bytes = 0;
++        for (bool x : cold) if (x) bytes += block;
++        if (!bytes) return;
++        struct stat st;
++        int fd = open(path, O_RDONLY | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK);
++        bool reuse = fd >= 0 && !fstat(fd, &st) && S_ISREG(st.st_mode) &&
++                     st.st_size == bytes && transfer(fd, false);
++        if (!reuse) {
++            if (fd >= 0) close(fd);
++            std::string tmp = std::string(path) + ".tmpXXXXXX";
++            fd = mkstemp(&tmp[0]);
++            // Never truncate a file that another launch might have mapped.
++            if (fd < 0 || !transfer(fd, true) || fsync(fd) != 0 ||
++                lseek(fd, 0, SEEK_SET) != 0 || !transfer(fd, false) ||
++                rename(tmp.c_str(), path) != 0) {
++                if (fd >= 0) { close(fd); unlink(tmp.c_str()); }
++                WARN_LOG(NAOMI, "Taxi %s: fallback to RAM", kind);
++                return;
++            }
++        }
++        u32 off = 0;
++        for (u32 i = coldStart / block; i < extraEnd / block;) {
++            if (!cold[i]) { ++i; continue; }
++            u32 first = i;
++            while (i < extraEnd / block && cold[i]) ++i;
++            u32 len = (i - first) * block;
++            // Validated file and reserved cartridge range; an mmap failure
++            // aborts this load rather than exposing an incomplete cartridge.
++            if (mmap(RomPtr + first * block, len, PROT_READ | PROT_WRITE,
++                     MAP_PRIVATE | MAP_FIXED, fd, off) == MAP_FAILED) {
++                ERROR_LOG(NAOMI, "Taxi %s: remap failed, aborting load", kind);
++                cacheError = true;
++                break;
++            }
++            off += len;
++        }
++        close(fd);
++        if (!cacheError) NOTICE_LOG(NAOMI, "Taxi %s: %s bytes=%u", kind, reuse ? "reused" : "created", off);
++    }
++    bool cacheError = false;
++
++    static int openFill()
++    {
++#ifdef SYS_memfd_create
++        int fd = syscall(SYS_memfd_create, "taxi-ff", 1U); // MFD_CLOEXEC
++        if (fd >= 0)
++            return fd;
++#endif
++        // Older kernels: only accept RAM-backed /run, never a card file.
++        struct statfs fs;
++        if (statfs("/run", &fs) || fs.f_type != 0x01021994) // TMPFS_MAGIC
++            return -1;
++        char path[] = "/run/taxi-ff-XXXXXX";
++        int temp = mkstemp(path);
++        if (temp >= 0 && unlink(path) != 0) {
++            close(temp);
++            return -1;
++        }
++        return temp;
++    }
++
++    bool mapFF()
++    {
++        if (cursor >= RomSize || RomSize - cursor < block)
++            return false;
++        // Replace only a block inside our own anonymous reservation. Offset
++        // zero on every mapping aliases the same 64 KiB, with private writes.
++        void *p = mmap(RomPtr + cursor, block, PROT_READ | PROT_WRITE,
++                       MAP_PRIVATE | MAP_FIXED, fillFd, 0);
++        if (p == MAP_FAILED)
++            return false;
++        ++ffCount;
++        cursor += block;
++        return true;
++    }
++
++public:
++    explicit SparseTaxiCart(bool taxi) : M2Cartridge(0), extraTried(!taxi), cacheTried(!taxi) {}
++    ~SparseTaxiCart() override
++    {
++        if (fillFd >= 0)
++            close(fillFd);
++        if (RomPtr)
++            munmap(RomPtr, RomSize);
++        RomPtr = nullptr; // not malloc storage
++    }
++
++    bool reserve(u32 size)
++    {
++        long page = sysconf(_SC_PAGESIZE);
++        if (page <= 0 || block % page || !size || size % block)
++            return false;
++        scratch.reset(new (std::nothrow) u8[block]);
++        if (!scratch)
++            return false;
++        fillFd = openFill();
++        memset(scratch.get(), 0xff, block);
++        if (fillFd < 0 || write(fillFd, scratch.get(), block) != (ssize_t)block)
++            return false;
++        void *base = mmap(nullptr, size, PROT_READ | PROT_WRITE,
++                          MAP_ANONYMOUS | MAP_PRIVATE, -1, 0);
++        if (base == MAP_FAILED)
++            return false;
++        RomPtr = static_cast<u8 *>(base);
++        RomSize = size;
++        return true;
++    }
++
++    bool loadChip(ArchiveFile &file, u32 offset, u32 len)
++    {
++        if (offset < cursor || offset > RomSize || len > RomSize - offset ||
++            offset % block || len % block)
++            return false;
++        while (cursor < offset)
++            if (!mapFF())
++                return false;
++        u8 *buf = scratch.get();
++        while (cursor < offset + len) {
++            if (!cacheTried && cursor >= coldEnd) {
++                cacheTried = true;
++                backData(getenv("NAOMI_BOOT_CACHE"), "cache");
++                memset(cold, 0, sizeof(cold));
++                if (cacheError) return false;
++            }
++            if (!extraTried && cursor >= extraEnd) {
++                extraTried = true;
++                backData(getenv("NAOMI_COLD_CACHE"), "cold");
++                if (cacheError) return false;
++            }
++            for (u32 done = 0; done < block; ) {
++                u32 n = file.Read(buf + done, block - done);
++                if (n == 0 || n > block - done)
++                    return false;
++                done += n;
++            }
++            if ((buf[0] == 0 || buf[0] == 0xff) && !memcmp(buf, buf + 1, block - 1)) {
++                if (buf[0] == 0xff) {
++                    if (!mapFF())
++                        return false;
++                    continue;
++                }
++                ++zeroCount; // untouched anonymous memory already reads zero
++            } else {
++                if ((cursor >= coldStart && cursor < coldEnd) ||
++                    (cursor >= (102U << 20) && cursor < (112U << 20)) ||
++                    (cursor >= (115U << 20) && cursor < extraEnd))
++                    cold[cursor / block] = true;
++                memcpy(RomPtr + cursor, buf, block);
++            }
++            cursor += block;
++        }
++        return file.Read(buf, 1) == 0; // check EOF, including ZIP CRC errors
++    }
++
++    bool finish()
++    {
++        while (cursor < RomSize)
++            if (!mapFF())
++                return false;
++        close(fillFd);
++        fillFd = -1;
++        scratch.reset();
++        NOTICE_LOG(NAOMI, "M2 sparse: block=64KiB ff=%u zero=%u data=%u", ffCount, zeroCount,
++                   RomSize / block - ffCount - zeroCount);
++        return true;
++    }
++};
++#endif
++
+ static bool naomi_cart_LoadZip(const char *filename)
+ {
+ 	char game_name[128];
+@@ -248,12 +460,26 @@ static bool naomi_cart_LoadZip(const char *filename)
+ 	}
+ 	bios_loaded = true;
+ 
++#ifdef __linux__
++    SparseTaxiCart *taxi = nullptr;
++#endif
+ 	switch (game->cart_type)
+ 	{
+ 	case M1:
+ 		CurrentCartridge = new M1Cartridge(game->size);
+ 		break;
+ 	case M2:
++#ifdef __linux__
++        if ((!strcmp(game->name, "crzytaxi") || !strcmp(game->name, "jambo")) && !stricmp(path_get_extension(filename), "zip")) {
++            taxi = new SparseTaxiCart(!strcmp(game->name, "crzytaxi"));
++            CurrentCartridge = taxi;
++            if (!taxi->reserve(game->size)) {
++                ERROR_LOG(NAOMI, "Sparse cartridge reservation failed: %d", errno);
++                goto error;
++            }
++            break;
++        }
++#endif
+ 		CurrentCartridge = new M2Cartridge(game->size);
+ 		break;
+ 	case M4:
+@@ -280,6 +506,10 @@ static bool naomi_cart_LoadZip(const char *filename)
+ 	{
+ 		u32 len = game->blobs[romid].length;
+ 
++#ifdef __linux__
++        if (taxi && game->blobs[romid].blob_type != Normal)
++            goto error;
++#endif
+ 		if (game->blobs[romid].blob_type == Copy)
+ 		{
+ 			u8 *dst = (u8 *)CurrentCartridge->GetPtr(game->blobs[romid].offset, len);
+@@ -306,6 +536,17 @@ static bool naomi_cart_LoadZip(const char *filename)
+ 				else
+ 				   continue;
+ 			}
++#ifdef __linux__
++            if (taxi) {
++                bool ok = taxi->loadChip(*file, game->blobs[romid].offset, len);
++                delete file;
++                if (!ok) {
++                    ERROR_LOG(NAOMI, "Sparse cartridge error loading %s", game->blobs[romid].filename);
++                    goto error;
++                }
++                continue;
++            }
++#endif
+ 			if (game->blobs[romid].blob_type == Normal)
+ 			{
+ 				u8 *dst = (u8 *)CurrentCartridge->GetPtr(game->blobs[romid].offset, len);
+@@ -359,6 +600,10 @@ static bool naomi_cart_LoadZip(const char *filename)
+ 			delete file;
+ 		}
+ 	}
++#ifdef __linux__
++    if (taxi && !taxi->finish())
++        goto error;
++#endif
+ 	if (naomi_default_eeprom == NULL && game->eeprom_dump != NULL)
+ 		naomi_default_eeprom = game->eeprom_dump;
+ 	game_rotation = game->rotation_flag;
+@@ -697,9 +942,10 @@ bool naomi_cart_SelectFile()
+ 
+ Cartridge::Cartridge(u32 size)
+ {
+-	RomPtr = (u8 *)malloc(size);
++	RomPtr = size ? (u8 *)malloc(size) : nullptr;
+ 	RomSize = size;
+-	memset(RomPtr, 0xFF, RomSize);
++	if (size)
++		memset(RomPtr, 0xFF, RomSize);
+ }
+ 
+ Cartridge::~Cartridge()
 diff --git a/core/imgread/chd.cpp b/core/imgread/chd.cpp
 index 685a469..62514f7 100644
 --- a/core/imgread/chd.cpp
@@ -55,9 +358,111 @@ index 685a469..62514f7 100644
  		WARN_LOG(GDROM, "WARNING: chd: Total frames is wrong: %u frames in %zu tracks", total_frames, tracks.size());
  
 diff --git a/core/libretro/libretro.cpp b/core/libretro/libretro.cpp
+index ff18133..3d8e56e 100644
 --- a/core/libretro/libretro.cpp
 +++ b/core/libretro/libretro.cpp
-@@ -2249,7 +2249,7 @@ const char* retro_get_system_directory(void)
+@@ -1,3 +1,5 @@
++#include <chrono>
++static long long cabinetMicros() { return std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
+ #include <cstdio>
+ #include <cstdarg>
+ #include <math.h>
+@@ -1182,6 +1184,7 @@ static void update_variables(bool first_startup)
+ 
+ void retro_run (void)
+ {
++
+    bool updated     = false;
+ 
+    if (environ_cb(RETRO_ENVIRONMENT_GET_VARIABLE_UPDATE, &updated) && updated)
+@@ -1221,7 +1224,9 @@ void retro_run (void)
+ 	   dc_run();
+    }
+ #if defined(HAVE_OPENGL) || defined(HAVE_OPENGLES) || defined(HAVE_VULKAN)
++
+    video_cb(is_dupe ? 0 : RETRO_HW_FRAME_BUFFER_VALID, screen_width, screen_height, 0);
++
+ #endif
+ #if !defined(TARGET_NO_THREADS)
+    if (!settings.rend.ThreadedRendering)
+@@ -1229,6 +1234,40 @@ void retro_run (void)
+ 	   is_dupe = true;
+ }
+ 
++// Supreme Runout: RetroArch maps the right orange to B and the left
++// to Select (coin) or A (default FlycastLite layout). Never use the
++// yellow hotkey or the red shifter button to enter the NAOMI test ROM.
++struct CabinetTestKeys
++{
++   enum Mode { Idle, Test, Service, Releasing } mode = Idle;
++   long long since = 0;
++
++   u32 poll(int16_t& pad)
++   {
++      const unsigned left = (1u << RETRO_DEVICE_ID_JOYPAD_SELECT) | (1u << RETRO_DEVICE_ID_JOYPAD_A);
++      const unsigned right = 1u << RETRO_DEVICE_ID_JOYPAD_B;
++      const unsigned start = 1u << RETRO_DEVICE_ID_JOYPAD_START;
++      const unsigned brake = 1u << RETRO_DEVICE_ID_JOYPAD_L2;
++      const bool oranges = (pad & left) && (pad & right);
++      const bool test = oranges && (pad & start);
++      const bool service = oranges && (pad & brake) && !(pad & start);
++      if (mode == Idle) {
++         if (!test && !service) return 0;
++         mode = test ? Test : Service;
++         since = cabinetMicros();
++      }
++      if ((mode == Test && !test) || (mode == Service && !service))
++         mode = Releasing;
++      // Don't send a coin or Start on release. Require a fresh chord each time.
++      if (!(pad & (left | right | start))) mode = Idle;
++      pad &= ~(left | right | start | brake);
++      if (mode == Test && cabinetMicros() - since >= 2000000) return NAOMI_TEST_KEY;
++      if (mode == Service) return NAOMI_SERVICE_KEY;
++      return 0;
++   }
++};
++static CabinetTestKeys cabinetKeys;
++
+ void retro_reset (void)
+ {
+ #if !defined(TARGET_NO_THREADS)
+@@ -1247,6 +1286,7 @@ void retro_reset (void)
+ 
+    settings.dreamcast.cable = 3;
+    update_variables(false);
++   cabinetKeys = CabinetTestKeys{};
+    dc_reset(true);
+ 
+ #if !defined(TARGET_NO_THREADS)
+@@ -1828,6 +1868,10 @@ static bool set_opengl_hw_render(u32 preferred)
+ // Loading/unloading games
+ bool retro_load_game(const struct retro_game_info *game)
+ {
++
++   extern void runoutBegin(const char *);
++   cabinetKeys = CabinetTestKeys{};
++   runoutBegin(game ? game->path : nullptr);
+    const char *dir = NULL;
+    const char *vmu_dir = NULL;
+ #ifdef _WIN32
+@@ -2023,6 +2067,7 @@ bool retro_load_game(const struct retro_game_info *game)
+       snprintf(nvmem_file2, sizeof(nvmem_file2), "%s%s.nvmem2", save_dir, g_base_name);
+    }
+ 
++
+    dc_prepare_system();
+ 
+    if (dc_init())
+@@ -2070,6 +2115,8 @@ void retro_unload_game(void)
+    else
+ #endif
+ 	   dc_term();
++   extern void runoutSave();
++   runoutSave();
+ }
+ 
+ 
+@@ -2249,7 +2296,7 @@ const char* retro_get_system_directory(void)
  
  void retro_get_system_info(struct retro_system_info *info)
  {
@@ -66,3 +471,573 @@ diff --git a/core/libretro/libretro.cpp b/core/libretro/libretro.cpp
  #ifndef GIT_VERSION
  #define GIT_VERSION ""
  #endif
+@@ -2677,16 +2724,20 @@ static void UpdateInputStateNaomi(u32 port)
+                  ret |= (1 << id);
+         }
+ 
++        if (settings.System == DC_PLATFORM_NAOMI) {
++           const u32 special = port == 0 ? cabinetKeys.poll(ret) : 0;
++           kcode[port] = (kcode[port] | NAOMI_TEST_KEY | NAOMI_SERVICE_KEY) & ~special;
++        }
+         for (id = RETRO_DEVICE_ID_JOYPAD_B; id <= RETRO_DEVICE_ID_JOYPAD_R3; ++id)
+         {
+            switch (id)
+            {
+               case RETRO_DEVICE_ID_JOYPAD_L3:
+-                 if (allow_service_buttons)
++                 if (settings.System != DC_PLATFORM_NAOMI && allow_service_buttons)
+                     setDeviceButtonStateMacro(ret, port, RETRO_DEVICE_JOYPAD, id);
+                  break;
+               case RETRO_DEVICE_ID_JOYPAD_R3:
+-                 if (settings.System == DC_PLATFORM_NAOMI || allow_service_buttons)
++                 if (settings.System == DC_PLATFORM_NAOMI ? !allow_service_buttons : allow_service_buttons)
+                     setDeviceButtonStateMacro(ret, port, RETRO_DEVICE_JOYPAD, id);
+                  break;
+               default:
+diff --git a/core/rend/gles/gles.cpp b/core/rend/gles/gles.cpp
+index 86df5f2..47944cf 100644
+--- a/core/rend/gles/gles.cpp
++++ b/core/rend/gles/gles.cpp
+@@ -1,9 +1,16 @@
++#ifdef RUNOUT_CALIBRATION
++#include <chrono>
++#endif
+ #include <math.h>
+ #include <string.h>
+ 
+ #include <libretro.h>
+ 
+ #include "gles.h"
++#include "shader_profile.h"
++#include "program_pool.h"
++#include "../../reios/reios.h"
++#include "../../hw/naomi/naomi_cart.h"
+ 
+ #ifndef GL_RED
+ #define GL_RED                            0x1903
+@@ -148,6 +155,7 @@ out highp vec4 FragColor;
+ 
+ /* Shader program params*/
+ /* gles has no alpha test stage, so its emulated on the shader */
++uniform lowp vec3 u_switches; // use alpha, ignore texture alpha, offset
+ uniform lowp float cp_AlphaTestValue;
+ uniform lowp vec4 pp_ClipTest;
+ uniform lowp vec3 sp_FOG_COL_RAM,sp_FOG_COL_VERT;
+@@ -210,9 +218,7 @@ void main()
+ 	#endif
+ 	
+ 	lowp vec4 color=vtx_base;
+-	#if pp_UseAlpha==0
+-		color.a=1.0;
+-	#endif
++	if (u_switches.x < 0.5) color.a=1.0;
+ 	#if pp_FogCtrl==3
+ 		color=vec4(sp_FOG_COL_RAM.rgb,fog_mode2(gl_FragCoord.w));
+ 	#endif
+@@ -230,9 +236,7 @@ void main()
+ 			texcol.a = clamp(vtx_offs.a + vtx_offs.r * sin(s) + vtx_offs.g * cos(s) * cos(r - 2.0 * PI * vtx_offs.b), 0.0, 1.0);
+ 			texcol.rgb = vec3(1.0, 1.0, 1.0);	
+ 		#else
+-			#if pp_IgnoreTexA==1
+-				texcol.a=1.0;	
+-			#endif
++			if (u_switches.y > 0.5) texcol.a=1.0;
+ 			
+ 			#if cp_AlphaTest == 1
+ 				if (cp_AlphaTestValue > texcol.a)
+@@ -261,9 +265,9 @@ void main()
+ 		}
+ 		#endif
+ 		
+-		#if pp_Offset==1 && pp_BumpMap == 0
++		#if pp_BumpMap == 0
+ 		{
+-			color.rgb+=vtx_offs.rgb;
++			if (u_switches.z > 0.5) color.rgb+=vtx_offs.rgb;
+ 		}
+ 		#endif
+ 	}
+@@ -276,9 +280,9 @@ void main()
+ 		color.rgb=mix(color.rgb,sp_FOG_COL_RAM.rgb,fog_mode2(gl_FragCoord.w)); 
+ 	}
+ 	#endif
+-	#if pp_FogCtrl == 1 && pp_Offset==1 && pp_BumpMap == 0
++	#if pp_FogCtrl == 1 && pp_BumpMap == 0
+ 	{
+-		color.rgb=mix(color.rgb,sp_FOG_COL_VERT.rgb,vtx_offs.a);
++		if (u_switches.z > 0.5) color.rgb=mix(color.rgb,sp_FOG_COL_VERT.rgb,vtx_offs.a);
+ 	}
+ 	#endif
+ 	
+@@ -337,6 +341,26 @@ GLuint paletteTextureId;
+ 
+ glm::mat4 ViewportMatrix;
+ 
++static uint64_t uniformEpoch=1;
++static runout::Profile profile;
++static runout::Binaries binaries;
++static GLuint pipelineVS[2] = {}; // One vertex shader per interpolation mode, per context.
++static bool profileReady=false, warming=false;
++
++void runoutBegin(const char *file)
++{
++    profile.begin(file);
++    profileReady=false;
++}
++
++void runoutSave()
++{
++    if (profileReady && profile.dirty) {
++        profile.save();
++    }
++    profileReady=false;
++}
++
+ PipelineShader *GetProgram(bool cp_AlphaTest, bool pp_InsideClipping,
+ 		bool pp_Texture, bool pp_UseAlpha, bool pp_IgnoreTexA, u32 pp_ShadInstr, bool pp_Offset,
+ 		u32 pp_FogCtrl, bool pp_Gouraud, bool pp_BumpMap, bool fog_clamping, bool trilinear,
+@@ -358,7 +382,10 @@ PipelineShader *GetProgram(bool cp_AlphaTest, bool pp_InsideClipping,
+ 	rv<<=1; rv|=trilinear;
+ 	rv<<=1; rv|=palette;
+ 
++	rv &= ~0xc80u; // The three varying switches are uniforms, not new programs.
+ 	PipelineShader *shader = &gl.shaders[rv];
++	bool update = !shader->program || shader->pp_UseAlpha!=pp_UseAlpha ||
++		shader->pp_IgnoreTexA!=pp_IgnoreTexA || shader->pp_Offset!=pp_Offset;
+ 	if (shader->program == 0)
+ 	{
+ 		shader->cp_AlphaTest = cp_AlphaTest;
+@@ -374,9 +401,31 @@ PipelineShader *GetProgram(bool cp_AlphaTest, bool pp_InsideClipping,
+ 		shader->fog_clamping = fog_clamping;
+ 		shader->trilinear = trilinear;
+ 		shader->palette = palette;
+-		CompilePipelineShader(shader);
++		bool valid=CompilePipelineShader(shader);
++		shader->uniformEpoch=uniformEpoch;
++		if (valid && profileReady && !warming) {
++			profile.learn(rv);
++#ifdef RUNOUT_SURVEY
++			fprintf(stderr,"PROFILE_MISS key=%04x\n",rv);
++#endif
++		}
++	}
++	else if (shader->uniformEpoch!=uniformEpoch)
++	{
++		glcache.UseProgram(shader->program);
++		ShaderUniforms.Set(shader);
++		shader->uniformEpoch=uniformEpoch;
+ 	}
+ 
++    if (update) {
++        shader->pp_UseAlpha=pp_UseAlpha;
++        shader->pp_IgnoreTexA=pp_IgnoreTexA;
++        shader->pp_Offset=pp_Offset;
++        if (shader->switches>=0) {
++            glcache.UseProgram(shader->program);
++            glUniform3f(shader->switches,pp_UseAlpha,pp_IgnoreTexA,pp_Offset);
++        }
++    }
+ #ifdef RPI4_SET_UNIFORM_ATTRIBUTES_BUG
+ 	// rpi 4 has a bug where it does not save uniform and attribute state with
+ 	// the program, so they have to be reinit each time you reuse the program
+@@ -495,12 +544,16 @@ GLuint gl_CompileShader(const char* shader,GLuint type)
+ 	return rv;
+ }
+ 
+-GLuint gl_CompileAndLink(const char* VertexShader, const char* FragmentShader)
++static GLuint linkProgram(const char* VertexShader, const char* FragmentShader, GLuint *cachedVS, bool capture)
+ {
+ 	GLint compile_log_len;
+ 	GLint result;
+ 	/* Create vertex/fragment shaders */
+-	GLuint vs      = gl_CompileShader(VertexShader ,GL_VERTEX_SHADER);
++	GLuint vs = cachedVS ? *cachedVS : 0;
++    if (!vs) {
++        vs=gl_CompileShader(VertexShader,GL_VERTEX_SHADER);
++        if (cachedVS) *cachedVS=vs;
++    }
+ 	GLuint ps      = gl_CompileShader(FragmentShader ,GL_FRAGMENT_SHADER);
+ 	GLuint program = glCreateProgram();
+ 
+@@ -520,6 +573,7 @@ GLuint gl_CompileAndLink(const char* VertexShader, const char* FragmentShader)
+ 	glBindFragDataLocation(program, 0, "FragColor");
+ #endif
+ 
++	if (capture) binaries.param(program,runout::Binaries::retrievable,GL_TRUE);
+ 	glLinkProgram(program);
+ 	glGetProgramiv(program, GL_LINK_STATUS, &result);
+ 	glGetProgramiv(program, GL_INFO_LOG_LENGTH, &compile_log_len);
+@@ -542,7 +596,7 @@ GLuint gl_CompileAndLink(const char* VertexShader, const char* FragmentShader)
+ 		die("shader compile fail\n");
+ 	}
+ 
+-	glDeleteShader(vs);
++	if (!cachedVS) glDeleteShader(vs);
+ 	glDeleteShader(ps);
+ 
+ 	glcache.UseProgram(program);
+@@ -552,7 +606,12 @@ GLuint gl_CompileAndLink(const char* VertexShader, const char* FragmentShader)
+ 	return program;
+ }
+ 
+-bool CompilePipelineShader(	PipelineShader* s)
++GLuint gl_CompileAndLink(const char* vs, const char* fs)
++{
++    return linkProgram(vs,fs,nullptr,false);
++}
++
++bool CompilePipelineShader(PipelineShader* s)
+ {
+ 	char vshader[8192];
+ 
+@@ -562,12 +621,22 @@ bool CompilePipelineShader(	PipelineShader* s)
+ 	char pshader[8192];
+ 
+ 	rc = sprintf(pshader,PixelPipelineShader, gl.glsl_version_header, gl.gl_version,
+-                s->cp_AlphaTest,s->pp_InsideClipping,s->pp_UseAlpha,
+-                s->pp_Texture,s->pp_IgnoreTexA,s->pp_ShadInstr,s->pp_Offset,s->pp_FogCtrl, s->pp_Gouraud, s->pp_BumpMap,
++                s->cp_AlphaTest,s->pp_InsideClipping,0,
++                s->pp_Texture,0,s->pp_ShadInstr,0,s->pp_FogCtrl, s->pp_Gouraud, s->pp_BumpMap,
+ 				s->fog_clamping, s->trilinear, s->palette);
+ 	verify(rc + 1 <= (int)sizeof(pshader));
+ 
+-	s->program=gl_CompileAndLink(vshader, pshader);
++	const bool cache=warming && !binaries.dir.empty() && binaries.slot<runout::Profile::limit;
++    uint64_t signature=0;
++    if (cache) {
++        signature=binaries.text(binaries.text(binaries.driver,vshader),pshader);
++        s->program=binaries.load(signature);
++    }
++    if (!s->program) {
++        s->program=linkProgram(vshader,pshader,&pipelineVS[s->pp_Gouraud],cache);
++        if (cache) binaries.store(signature,s->program);
++    } else glcache.UseProgram(s->program);
++    s->switches=glGetUniformLocation(s->program,"u_switches");
+ 
+ 
+ 	//setup texture 0 as the input for the shader
+@@ -666,6 +735,7 @@ static void gl_delete_shaders()
+ 			glDeleteProgram(it.second.program);
+ 	}
+ 	gl.shaders.clear();
++    for (auto &vs:pipelineVS) { if (vs) glDeleteShader(vs); vs=0; }
+ 	glDeleteProgram(gl.modvol_shader.program);
+ 	gl.modvol_shader.program = 0;
+ }
+@@ -691,6 +761,68 @@ static void gl_term(void)
+ 	gl_delete_shaders();
+ }
+ 
++// Disk cache is accessed at initialization only.
++static void WarmPrograms()
++{
++    const bool naomi=settings.System==DC_PLATFORM_NAOMI;
++    if (!naomi && settings.System!=DC_PLATFORM_DREAMCAST) return;
++    if (!profileReady) {
++        profile.init();
++        profileReady=true;
++    }
++    warming=true;
++    #ifdef RUNOUT_CALIBRATION
++    const auto start = std::chrono::steady_clock::now();
++    auto measure = [](unsigned count) {
++        fprintf(stderr,"CAL_RAM count=%u",count);
++        for (auto path : {"/proc/self/status", "/proc/meminfo"}) {
++            FILE *f=fopen(path,"r");
++            if (!f) continue;
++            char line[256], key[64]; unsigned kb;
++            while (fgets(line,sizeof line,f)) {
++                if (sscanf(line,"%63[^:]: %u",key,&kb)!=2) continue;
++                if (!strcmp(key,"VmRSS") || !strcmp(key,"RssAnon") || !strcmp(key,"VmSwap") ||
++                    !strcmp(key,"MemAvailable") || !strcmp(key,"MemFree") || !strcmp(key,"CmaFree"))
++                    fprintf(stderr," %s_kB=%u",key,kb);
++            }
++            fclose(f);
++        }
++        fprintf(stderr,"\n");
++    };
++    measure(0);
++#endif
++    binaries.start(gl.is_gles, gl.gl_major, gl.gl_minor);
++    unsigned ready = 0;
++    for (unsigned k : profile.keys) {
++        binaries.slot=ready;
++        PipelineShader *shader = GetProgram((k >> 13) & 1, (k >> 14) & 1,
++            (k >> 12) & 1, (k >> 11) & 1, (k >> 10) & 1, (k >> 8) & 3, (k >> 7) & 1,
++            (k >> 5) & 3, (k >> 4) & 1, (k >> 3) & 1, (k >> 2) & 1, (k >> 1) & 1, k & 1);
++        GLint linked = 0;
++        glGetProgramiv(shader->program, GL_LINK_STATUS, &linked);
++        if (!linked || gl.shaders.find(k) == gl.shaders.end()) {
++#ifdef RUNOUT_CALIBRATION
++            fprintf(stderr, "PROFILE_FAIL %04x\n", k);
++#endif
++            break;
++        }
++        ready++;
++#ifdef RUNOUT_CALIBRATION
++        if (ready==23 || ready==profile.size()) measure(ready);
++#endif
++    }
++    glcache.UseProgram(gl.modvol_shader.program);
++    warming=false;
++    if (getenv("RUNOUT_VERIFY_CACHE"))
++        fprintf(stderr, "CACHE_CHECK ready=%u hits=%u writes=%u rejected=%u\n",
++                ready, binaries.hits, binaries.writes, binaries.rejects);
++#ifdef RUNOUT_CALIBRATION
++    binaries.finish();
++    fprintf(stderr, "PROFILE_READY seeded=%u learned=%u count=%u elapsed_us=%lld\n",
++            profile.seeded,profile.size()-profile.seeded,ready,(long long)std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now()-start).count());
++#endif
++}
++
+ static bool gl_create_resources(void)
+ {
+ 	/* create VBOs */
+@@ -710,6 +842,7 @@ static bool gl_create_resources(void)
+ 	gl.modvol_shader.normal_matrix  = glGetUniformLocation(gl.modvol_shader.program, "normal_matrix");
+ 	gl.modvol_shader.depth_scale = glGetUniformLocation(gl.modvol_shader.program, "depth_scale");
+ 	gl.modvol_shader.sp_ShaderColor = glGetUniformLocation(gl.modvol_shader.program, "sp_ShaderColor");
++	WarmPrograms();
+ 
+ 	return true;
+ }
+@@ -872,11 +1005,8 @@ static bool RenderFrame(void)
+ 
+ 	ShaderUniforms.PT_ALPHA=(PT_ALPHA_REF&0xFF)/255.0f;
+ 
+-	for (const auto& it : gl.shaders)
+-	{
+-		glcache.UseProgram(it.second.program);
+-		ShaderUniforms.Set(&it.second);
+-	}
++	// Refresh frame uniforms on first use, not for every dormant warmed program.
++	++uniformEpoch;
+ 
+ 	//setup render target first
+ 	if (is_rtt)
+@@ -1153,4 +1283,4 @@ struct glesrend : Renderer
+ 	}
+ };
+ 
+-Renderer* rend_GLES2() { return new glesrend(); }
++Renderer* rend_GLES2() { return new glesrend(); }
+\ No newline at end of file
+diff --git a/core/rend/gles/gles.h b/core/rend/gles/gles.h
+index 716484b..f77c803 100644
+--- a/core/rend/gles/gles.h
++++ b/core/rend/gles/gles.h
+@@ -71,6 +71,8 @@ struct PipelineShader
+ 	bool fog_clamping;
+ 	bool trilinear;
+ 	bool palette;
++	uint64_t uniformEpoch;
++	GLint switches;
+ };
+ 
+ 
+diff --git a/core/rend/gles/program_pool.h b/core/rend/gles/program_pool.h
+new file mode 100644
+index 0000000..9db401d
+--- /dev/null
++++ b/core/rend/gles/program_pool.h
+@@ -0,0 +1,105 @@
++#pragma once
++// Cabinet GLES / host GL. Private, bounded slots. No filesystem or binary
++// extraction on gameplay misses: save only their keys on clean unload, then
++// compile and persist their binaries during the next launch's warmup.
++namespace runout {
++struct Binaries {
++    using Put = void (*)(GLuint, GLenum, const void *, GLsizei);
++    using Get = void (*)(GLuint, GLsizei, GLsizei *, GLenum *, void *);
++    using Param = void (*)(GLuint, GLenum, GLint);
++    Put put = nullptr;
++    Get get = nullptr;
++    Param param = nullptr;
++    enum { maxBytes=128*1024, numFormats=0x87fe, formats=0x87ff,
++           retrievable=0x8257, binaryLength=0x8741 };
++    struct Header { uint64_t source, checksum; uint32_t fmt, length; };
++    unsigned hits=0, writes=0, bytes=0, rejects=0, slot=0;
++    GLint count=0, allowed[32]={};
++    uint64_t driver=14695981039346656037ULL;
++    std::string dir;
++    static uint64_t hash(uint64_t h,const void *ptr,size_t n) {
++        const unsigned char *p=static_cast<const unsigned char *>(ptr);
++        while(n--) h=(h ^ *p++) * 1099511628211ULL;
++        return h;
++    }
++    static uint64_t text(uint64_t h,const char *p) { return hash(h,p,strlen(p)+1); }
++    bool supported(GLenum f) const {
++        for(int i=0;i<count;i++) if(GLenum(allowed[i])==f) return true;
++        return false;
++    }
++    void start(bool es, int major, int minor) {
++        *this=Binaries{};
++        const char *p=getenv("FLYCAST_PROFILE_DIR");
++        struct stat st;
++        if (!p || *p!='/' || lstat(p,&st) || !S_ISDIR(st.st_mode) ||
++            st.st_uid!=geteuid() || (st.st_mode & 0022)) return;
++        if (es ? major<3 : (major<4 || (major==4 && minor<1))) return;
++        glsm_ctx_proc_address_t ctx{};
++        glsm_ctl(GLSM_CTL_PROC_ADDRESS_GET,&ctx);
++        if (!ctx.addr) return;
++        put=reinterpret_cast<Put>(ctx.addr("glProgramBinary"));
++        get=reinterpret_cast<Get>(ctx.addr("glGetProgramBinary"));
++        param=reinterpret_cast<Param>(ctx.addr("glProgramParameteri"));
++        if (!get || !put || !param) return;
++        glGetIntegerv(numFormats,&count);
++        if(count<=0 || count>32) return;
++        glGetIntegerv(formats,allowed);
++        // Bump for attribute/output binding or file layout changes.
++        driver=text(driver,"FlycastLite-GLES-bindings-v2");
++        for (GLenum id : {GL_VENDOR, GL_RENDERER, GL_VERSION, GL_SHADING_LANGUAGE_VERSION}) {
++            auto str=reinterpret_cast<const char *>(glGetString(id));
++            if (!str) return;
++            driver=text(driver,str);
++        }
++        dir=p;
++    }
++    std::string path() const { return dir+"/program-"+std::to_string(slot)+".bin"; }
++    GLuint load(uint64_t src) {
++        int fd=open(path().c_str(),O_RDONLY|O_NOFOLLOW|O_NONBLOCK);
++        if(fd<0) return 0;
++        struct stat st; Header h{};
++        bool ok=!fstat(fd,&st) && S_ISREG(st.st_mode) && st.st_uid==geteuid() && !(st.st_mode&0022)
++             && read(fd,&h,sizeof h)==sizeof h && h.source==src && supported(h.fmt)
++             && h.length>0 && h.length<=maxBytes && size_t(st.st_size)==sizeof h+h.length;
++        std::vector<unsigned char> data(ok?h.length:0);
++        ok=ok && read(fd,data.data(),h.length)==ssize_t(h.length)
++             && hash(src^h.fmt,data.data(),h.length)==h.checksum;
++        close(fd);
++        if(ok) {
++            GLuint program=glCreateProgram();
++            put(program,h.fmt,data.data(),h.length);
++            GLint linked=0;
++            glGetProgramiv(program,GL_LINK_STATUS,&linked);
++            if(linked) { ++hits; bytes+=h.length; return program; }
++            glDeleteProgram(program);
++            (void)glGetError();
++        }
++        ++rejects;
++        return 0;
++    }
++    void store(uint64_t src,GLuint program) {
++        GLint len=0;
++        glGetProgramiv(program,binaryLength,&len);
++        if(len<=0 || len>maxBytes) return;
++        std::vector<unsigned char> data(len);
++        GLenum fmt=0; GLsizei used=0;
++        get(program,len,&used,&fmt,data.data());
++        if(used<=0 || used>len || !supported(fmt)) return;
++        Header h{src,hash(src^fmt,data.data(),used),fmt,uint32_t(used)};
++        auto dest=path(), tmp=dir+"/pending.tmp";
++        struct stat st;
++        if(lstat(dest.c_str(),&st)==0 ? !S_ISREG(st.st_mode) : errno!=ENOENT) return;
++        // Fixed temporary name bounds debris after power loss. One emulator at a time.
++        unlink(tmp.c_str());
++        int fd=open(tmp.c_str(),O_WRONLY|O_CREAT|O_EXCL|O_NOFOLLOW,0600);
++        if(fd<0) return;
++        bool ok=write(fd,&h,sizeof h)==sizeof h && write(fd,data.data(),used)==used;
++        if(close(fd) || !ok || rename(tmp.c_str(),dest.c_str())) { unlink(tmp.c_str()); return; }
++        ++writes; bytes+=used;
++    }
++    void finish() {
++        fprintf(stderr,"BINCACHE hits=%u writes=%u enabled=%d formats=%d rejected=%u bytes=%u\n",
++                hits,writes,int(!dir.empty()),count,rejects,bytes);
++    }
++};
++}
+diff --git a/core/rend/gles/shader_profile.h b/core/rend/gles/shader_profile.h
+new file mode 100644
+index 0000000..a8aed7a
+--- /dev/null
++++ b/core/rend/gles/shader_profile.h
+@@ -0,0 +1,89 @@
++#pragma once
++#include <algorithm>
++#include <cerrno>
++#include <cstdint>
++#include <cstdio>
++#include <cstdlib>
++#include <string>
++#include <vector>
++#include <fcntl.h>
++#include <sys/stat.h>
++#include <unistd.h>
++
++namespace runout {
++// Numeric pipeline states only. Bump v2 if GetProgram's packing changes.
++struct Profile {
++    enum { limit = 48 };
++    std::vector<unsigned> keys;
++    unsigned seeded = 0;
++    bool dirty = false;
++    std::string path;
++    std::string content;
++    unsigned size() const { return (unsigned)keys.size(); }
++    bool contains(unsigned k) const { return std::find(keys.begin(),keys.end(),k)!=keys.end(); }
++    bool add(unsigned k) {
++        k &= ~0xc80u;
++        if (k >= 0x8000 || size() >= limit || contains(k)) return false;
++        keys.push_back(k);
++        return true;
++    }
++    void begin(const char *file) {
++        *this = Profile{};
++        if (file) content = file;
++        keys.reserve(limit);
++    }
++    void seed(std::initializer_list<unsigned> states) { for (auto k:states) add(k); }
++    void init() {
++        // Observed across both platforms, without per-title dispatch.
++        seed({0x0050,0x0110,0x0130,0x0140,0x0150,0x0340,0x0350,0x1000,0x1010,0x1040,0x1100,0x1110,0x1140,0x1150,0x1200,0x1210,0x1300,0x1310,0x1340,0x1350,0x2140,0x3350,0x4140,0x0000,0x0040,0x0100,0x0300,0x0310,0x1050,0x1130,0x2000,0x3110,0x3130,0x3150,0x3300,0x3310,0x3340,0x5100,0x5110,0x5150});
++        seeded = size();
++        const char *dir = getenv("FLYCAST_PROFILE_DIR");
++        if (!dir || *dir!='/' || content.empty()) return;
++        path = std::string(dir)+"/pool-v2.keys";
++        load();
++    }
++    void learn(unsigned k) { if (add(k)) dirty=true; }
++    void load() {
++        int fd=open(path.c_str(),O_RDONLY|O_NOFOLLOW|O_NONBLOCK);
++        if (fd<0) return;
++        struct stat st;
++        char buf[5*limit+1];
++        bool ok=fstat(fd,&st)==0 && S_ISREG(st.st_mode) && st.st_size>0 && st.st_size<=5*limit;
++        ssize_t n=ok? read(fd,buf,sizeof(buf)) : -1;
++        close(fd);
++        if (n<=0 || n!=st.st_size || n%5) return;
++        unsigned parsed[limit];
++        for (int i=0;i<n;i+=5) {
++            unsigned k=0;
++            for (int j=0;j<4;j++) {
++                char c=buf[i+j];
++                if (c>='0' && c<='9') k=k*16+c-'0';
++                else if (c>='a' && c<='f') k=k*16+c-'a'+10;
++                else return;
++            }
++            if (k>=0x8000 || buf[i+4]!='\n') return;
++            parsed[i/5]=k;
++        }
++        for (int i=0;i<n/5;i++) add(parsed[i]);
++    }
++    bool save() {
++        if (!dirty) return true;
++        if (path.empty()) return false;
++        struct stat st;
++        if (lstat(path.c_str(),&st)==0 ? !S_ISREG(st.st_mode) : errno!=ENOENT) return false;
++        std::string tmp=path+".tmp.XXXXXX";
++        int fd=mkstemp(&tmp[0]);
++        if (fd<0) return false;
++        FILE *f=fdopen(fd,"w");
++        bool ok=f!=nullptr;
++        if (f) {
++            for (unsigned i=seeded;i<size();i++) if (fprintf(f,"%04x\n",keys[i])!=5) ok=false;
++            if (fflush(f) || fsync(fd)) ok=false;
++            if (fclose(f)) ok=false;
++        } else close(fd);
++        if (!ok || rename(tmp.c_str(),path.c_str())) { unlink(tmp.c_str()); return false; }
++        dirty=false;
++        return true;
++    }
++};
++}

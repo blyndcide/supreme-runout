@@ -54,7 +54,7 @@ def verify(image):
         stat = out('debugfs', '-R', 'stat /' + file, block)
         assert '0755' in stat and stat.split('User:')[1].split()[0] == '0', (file, stat)
     for file in ['sdcard_update', 'sdl/menu.ttf', 'roms', 'flycast-lite/flycast_libretro.so',
-                 'flycast-lite/system/dc', 'system/PPSSPP/compat.ini', 'saves', 'states'] + [
+                 'flycast-lite/system/dc', 'flycast-lite/shader-pool/program-39.bin', 'system/PPSSPP/compat.ini', 'saves', 'states'] + [
             'cores/' + name + '_libretro.so' for name in 'ppsspp mupen64plus_next pcsx_rearmed fbneo mame2003'.split()]:
         assert 'Inode:' in out('debugfs', '-R', 'stat /' + file, block), file
     assert out('debugfs', '-R', 'cat /retroarch.cfg', block) == Path('SYSTEM/retroarch.cfg').read_text()

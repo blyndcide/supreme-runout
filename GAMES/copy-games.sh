@@ -5,13 +5,15 @@ set -eu
 
 files() {
     # BIOS
+    copy 'naomi.zip' 'bios'
     copy 'dc_boot.bin' 'bios'
     copy 'dc_flash.bin' 'bios'
     copy 'scph5500.bin' 'bios'
     copy 'scph5501.bin' 'bios'
     copy 'scph5502.bin' 'bios'
 
-    # Dreamcast
+    # Dreamcast and NAOMI
+    copy 'crzytaxi.zip' 'dreamcast/Crazy Taxi (NAOMI)'
     copy '4wheelthunder.chd' 'dreamcast/4 Wheel Thunder'
     copy 'crazytaxi.chd' 'dreamcast/Crazy Taxi'
     copy 'daytona.chd' 'dreamcast/Daytona USA'

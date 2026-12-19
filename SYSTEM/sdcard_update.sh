@@ -84,22 +84,25 @@ if [ "$LOG" != /dev/null ]; then
   done
 fi
 
-# Enable 128 MB LZ4 zram swap (fast in-RAM compressed swap, zero SD wear)
+# Enable 256 MiB LZ4 zram swap (fast in-RAM compressed swap, zero SD wear)
+read -r old_swappiness < /proc/sys/vm/swappiness || old_swappiness=
+read -r old_overcommit < /proc/sys/vm/overcommit_memory || old_overcommit=
 ZRAM_ON=0
 if [ -b /dev/zram0 ] && [ -w /sys/block/zram0/disksize ]; then
   echo 1 > /sys/block/zram0/reset 2>/dev/null
   echo lz4 > /sys/block/zram0/comp_algorithm 2>/dev/null || true
-  echo 134217728 > /sys/block/zram0/disksize 2>/dev/null
+  echo 268435456 > /sys/block/zram0/disksize 2>/dev/null
   if mkswap /dev/zram0 >> "$LOG" 2>&1; then
     if swapon /dev/zram0 >> "$LOG" 2>&1; then
       ZRAM_ON=1
-      [ -w /proc/sys/vm/swappiness ] && echo 10 > /proc/sys/vm/swappiness 2>/dev/null
+      [ -w /proc/sys/vm/swappiness ] && echo 100 > /proc/sys/vm/swappiness 2>/dev/null
       [ -w /proc/sys/vm/overcommit_memory ] && echo 1 > /proc/sys/vm/overcommit_memory 2>/dev/null
-      [ "$LOG" = /dev/null ] || echo "zram enabled: 128MB ($(cat /sys/block/zram0/comp_algorithm 2>/dev/null))" >> "$LOG"
+      [ "$LOG" = /dev/null ] || echo "zram enabled: 256MiB ($(cat /sys/block/zram0/comp_algorithm 2>/dev/null))" >> "$LOG"
     fi
   fi
 fi
 [ "$LOG" = /dev/null ] || cat /proc/swaps >> "$LOG" 2>/dev/null
+
 
 # Start volume switch listener (bte-key emits KEY_VOLUMEUP=115 / KEY_VOLUMEDOWN=114)
 VOL_PID=""
@@ -114,6 +117,66 @@ mkdir -p /mnt/.config/retroarch && ln -sf /mnt/retroarch.cfg /mnt/.config/retroa
 sync; echo 3 > /proc/sys/vm/drop_caches 2>/dev/null
 mount -t vfat -o ro,nosuid,nodev,noexec,utf8 /dev/mmcblk0p1 /mnt/roms >> "$LOG" 2>&1 || mount -t vfat -o ro,nosuid,nodev,noexec /dev/mmcblk0p1 /mnt/roms >> "$LOG" 2>&1
 /bin/sh /mnt/sdl/bios.sh /mnt >> "$LOG" 2>&1
+# Only park the idle stock settings volume. Never detach UBI or change root.
+docs_parked=0
+docs_state() {
+  docs_seen=unknown
+  docs_root=0
+  docs_count=0
+  docs_good=0
+  [ -r /proc/mounts ] || return
+  while read -r source point kind flags rest; do
+    case "$point" in
+      /) [ "$source:$kind:$flags" = '/dev/ubi0_4:ubifs:ro,noatime,nodiratime' ] && docs_root=1;;
+      /game/docs)
+        docs_count=$((docs_count+1))
+        [ "$source:$kind:$flags" = '/dev/ubi0_5:ubifs:rw,noatime,nodiratime' ] && docs_good=1;;
+      /game/docs/*) return;;
+      *) [ "$source" != /dev/ubi0_5 ] || return;;
+    esac
+  done < /proc/mounts
+  [ "$docs_root" = 1 ] || return
+  if [ "$docs_count" = 0 ]; then docs_seen=absent
+  elif [ "$docs_count:$docs_good" = 1:1 ]; then docs_seen=stock; fi
+}
+docs_restore() {
+  [ "$docs_parked" = 1 ] || return 0
+  for attempt in 1 2; do
+    docs_state
+    if [ "$docs_seen" = absent ]; then
+      mount -t ubifs -o rw,noatime,nodiratime /dev/ubi0_5 /game/docs
+      docs_state
+    fi
+    if [ "$docs_seen" = stock ]; then
+      docs_parked=0
+      return 0
+    fi
+    [ "$docs_seen" = absent ] || break
+    [ "$attempt" = 2 ] || sleep 1
+  done
+  sync
+  return 1
+}
+docs_suspend() {
+  docs_state
+  if [ "$docs_seen" != stock ] || [ ! -c /dev/ubi0_5 ] || [ ! -d /game/docs ] || [ -L /game/docs ]; then
+    return
+  fi
+  sync
+  trap 'trap "" HUP INT TERM; docs_restore' 0
+  trap 'exit 1' HUP INT TERM
+  docs_parked=1
+  if ! umount /game/docs; then docs_parked=0; fi
+  sync
+}
+docs_finish() {
+  if ! docs_restore; then
+    # Never send the stock program to an empty or wrong settings directory.
+    exit 1
+  fi
+  trap - 0 HUP INT TERM
+}
+docs_suspend
 if [ -x /mnt/sdl/menu ]; then
   /bin/sh /mnt/sdl/frontend.sh >> "$LOG" 2>&1
 else
@@ -142,10 +205,13 @@ if [ -n "$VOL_PID" ]; then
 fi
 
 if [ "$ZRAM_ON" = 1 ]; then
-  swapoff /dev/zram0 >> "$LOG" 2>&1
-  echo 1 > /sys/block/zram0/reset 2>/dev/null
+  if swapoff /dev/zram0 >> "$LOG" 2>&1; then
+    echo 1 > /sys/block/zram0/reset 2>/dev/null
+  fi
+  [ -z "$old_swappiness" ] || echo "$old_swappiness" > /proc/sys/vm/swappiness
+  [ -z "$old_overcommit" ] || echo "$old_overcommit" > /proc/sys/vm/overcommit_memory
 fi
-
+docs_finish
 
 fbset -fb /dev/fb0 -g 1280 1024 1280 2048 32 >> "$LOG" 2>&1
 sync

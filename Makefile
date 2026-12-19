@@ -12,6 +12,7 @@ test: build/selector
 	python3 tests/catalog.py
 	python3 tests/launch.py
 	python3 tests/copier.py
+	python3 tests/naomi.py
 	python3 tests/arcade.py
 	bash -n sources/build-core.sh
 	@for f in SYSTEM/sdcard_update.sh SYSTEM/sdl/*.sh; do sh -n "$$f" || exit 1; done

@@ -26,6 +26,22 @@ if [ "$w" != 0 ]; then
  { if [ -n "$extra" ]; then cat "$extra"; fi; printf '\nvideo_fullscreen_x = "%s"\nvideo_fullscreen_y = "%s"\nconfig_save_on_exit = "false"\n' "$w" "$h"; } > "$R/openroad.cfg"
  extra=$R/openroad.cfg
 fi
+unset RUNOUT_VERIFY_CACHE NAOMI_BOOT_CACHE NAOMI_COLD_CACHE FLYCAST_PROFILE_DIR
+if [ "$core" = flycast-lite ]; then
+  export FLYCAST_PROFILE_DIR="$L/shader-pool"
+  if [ "$rom" = "$M/roms/dreamcast/Crazy Taxi (NAOMI)/crzytaxi.zip" ]; then
+    export NAOMI_COLD_CACHE="$L/taxi-cold.v1"
+    export NAOMI_BOOT_CACHE="$L/taxi-boot.v1"
+    opt=$R/naomi-640x480.opt
+    cfg=$R/naomi-640x480.cfg
+    if sed 's/^reicast_internal_resolution = .*/reicast_internal_resolution = "640x480"/' "$M/config/FlycastLite/FlycastLite.opt" > "$opt" &&
+      grep -q '^reicast_internal_resolution = "640x480"' "$opt" && {
+        cat "$L/lite.cfg" &&
+        printf '\nvideo_fullscreen_x = "1280"\nvideo_fullscreen_y = "1024"\n' &&
+        printf 'global_core_options = "true"\ngame_specific_options = "false"\ncore_options_path = "%s"\n' "$opt"
+      } > "$cfg"; then extra=$cfg; fi
+  fi
+fi
 [ -z "$extra" ] || set -- "$@" --appendconfig "$extra"
 "$M/retroarch" "$@" -L "$file" "$rom"
 echo "Game exit: $?" >&2

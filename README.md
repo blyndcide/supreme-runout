@@ -21,6 +21,14 @@ GAMES/
 
 The menu finds games automatically. The folder name is the display title. Cover art is optional: use `cover.jpg`, `cover.jpeg` or `cover.png`.
 
+## Dreamcast and NAOMI changes for 1.05 (unreleased)
+
+**Crazy Taxi** is the only supported NAOMI game. Put the unmodified split-set `crzytaxi.zip` in `GAMES/dreamcast/Crazy Taxi (NAOMI)/` and `naomi.zip` in `GAMES/bios/`. Keep both zipped. The copy script recognizes both names. The Dreamcast version stays in `GAMES/dreamcast/Crazy Taxi/` as `crazytaxi.chd`. Use the exact folder and file names for the arcade memory settings and controls.
+
+- In Dreamcast Crazy Taxi, push the shifter up for Drive and down for Reverse. On NAOMI, hold both orange buttons and Start for two seconds for Test, or both orange buttons and the brake for Service.
+- Flycast Lite preloads 40 shared shader programs compiled on the Supreme cabinet. New effects can still cause a first-use hitch. Quitting normally saves up to eight additional shader IDs for future launches. Incompatible binaries fall back to compilation.
+- The arcade version creates its own local cache from your ROM on first launch. Neither this cache nor the game and BIOS files are distributed.
+
 ## Arcade changes in 1.04
 
 OutRunners and Rad Rally use a faster System 32 renderer. Double Axle has smoother audio and supports two ROM revisions. The performance logger has been removed.
@@ -37,6 +45,7 @@ You can add these files at any time. On every startup, the cabinet copies missin
 | --- | --- |
 | `GAMES/bios/scph5501.bin` | US PlayStation BIOS (NTSC-U). |
 | `GAMES/bios/scph5502.bin` | European PlayStation BIOS (PAL). |
+| `GAMES/bios/naomi.zip` | Required for Crazy Taxi (NAOMI). |
 | `GAMES/bios/dc_boot.bin` | Optional Dreamcast BIOS. Flycast Lite uses its built-in ReIOS replacement if this file is missing. |
 
 ## Controls
@@ -53,7 +62,7 @@ To remap a game, open **Quick Menu → Controls → Port 1 Controls**. Then choo
 
 | Folder | System | Emulator |
 | --- | --- | --- |
-| `dreamcast` | Dreamcast | Flycast Lite |
+| `dreamcast` | Dreamcast and Crazy Taxi (NAOMI) | Flycast Lite |
 | `n64` | Nintendo 64 | Mupen64Plus-Next |
 | `ps1` | PlayStation | PCSX-ReARMed |
 | `psp` | PSP | PPSSPP |
