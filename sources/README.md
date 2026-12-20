@@ -8,7 +8,7 @@ These are the source trees used to build the Supreme Runout ARM cores, **with th
 | [Supreme Runout Arcade 0.78](mame2003.tar.gz) | [MAME 2003, 6db8b53](https://github.com/libretro/mame2003-libretro/tree/6db8b53904ec210b09f998b9e2299d650c6d7614) | [Cabinet inputs, split Pole Position sets, Double Axle ROM revisions, tile rendering and frame pacing](../patches/mame2003.patch) |
 | [Flycast Lite](flycast.tar.gz) | [8e4fa54](https://github.com/libretro/flycast/tree/8e4fa54e26232d6d54d3b0adca163ae7e617b9bd) | [MIL-CD CHDs, separate settings, sparse cartridge loading, cabinet controls and shared GLES program cache](../patches/flycast.patch) |
 
-These are unofficial derivatives. The arcade core retains the `MAME 2003 (0.78)` RetroArch settings key so existing controls and overrides load. Keep the matching `SYSTEM/config` and `SYSTEM/remaps` files. No game archives are changed.
+These are unofficial derivatives. The arcade core retains the `MAME 2003 (0.78)` RetroArch settings key so existing controls and overrides load. Keep the matching core settings in `SYSTEM/config`, control remaps in `GAMES/ControlRemaps` and per-game overrides in `GAMES/GameOverrides`. No game archives are changed.
 
 ## Cross-compile on Linux
 
