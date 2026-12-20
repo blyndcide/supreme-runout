@@ -18,7 +18,7 @@ make image
 
 Flash `build/supreme-runout.img` to a 32 GB or larger card. The image is 28,000 MiB and does not expand on larger cards. Move it aside before rebuilding. Never run the cabinet boot script on a desktop.
 
-The builder uses the Git index for SYSTEM settings, scripts, `GAMES/games.json` and optional `GAMES/<system>/<game>/cover.jpg` files. Stage intentional edits first. It checks the staged files in `runtime/` against `runtime.sha256`, creates both filesystems from scratch, checks them, then reads back the partition table, catalog and every SYSTEM file. Untracked games, BIOS files, art and saves are not inputs. Filesystem IDs and timestamps can differ between builds.
+The builder uses the Git index for SYSTEM settings, scripts, `GAMES/games.json`, `GAMES/ControlRemaps/<core>/*.rmp`, `GAMES/GameOverrides/<core>/*.cfg` and optional `GAMES/<system>/<game>/cover.jpg` files. Stage intentional edits first. It checks the staged files in `runtime/` against `runtime.sha256`, creates both filesystems from scratch, checks them, then reads back the partition table, catalog and every SYSTEM file. Untracked games, BIOS files, art and saves are not inputs. Filesystem IDs and timestamps can differ between builds.
 
 This assembles prebuilt ARM binaries, **not** a source rebuild. `make cabinet` alone does not update the pinned menu. To update the runtime, stage the reviewed binaries and licenses under `runtime/` (use `git add -f` for new files only), then update and stage `runtime.sha256`. Paths in the manifest are relative to `runtime/`. Check them with `(cd runtime && sha256sum -c ../runtime.sha256)`.
 
@@ -43,7 +43,7 @@ Apply each patch with `git apply` in a clean checkout of the linked revision. Re
 
 Keep the matching game remaps with both cores. Lever up selects low and down selects high. OutRunners uses its own shift buttons.
 
-- [RetroArch](https://github.com/libretro/RetroArch/tree/d9b9d6edd114627615f8de2844e45d76a63d41f7): `patches/retroarch.patch` adds Mali framebuffer overrides.
+- [RetroArch](https://github.com/libretro/RetroArch/tree/d9b9d6edd114627615f8de2844e45d76a63d41f7): `patches/retroarch.patch` adds Mali framebuffer overrides and game-only control saves and portable per-game overrides. Core `.cfg` and `.opt` files stay on SYSTEM. Core remaps provide initial values, never the save destination.
 - [Flycast](https://github.com/libretro/flycast/tree/8e4fa54e26232d6d54d3b0adca163ae7e617b9bd): `patches/flycast.patch` adds two-session MIL-CD support, a separate core name, cabinet inputs, sparse NAOMI loading and shared shader warmup. Set `FLYCAST_SRC` to the patched checkout and run `./build-flycast.sh` with the above toolchain and target libmali. Install the resulting `flycast_libretro.so` from the parent of the checkout in `SYSTEM/flycast-lite/`.
 - [PPSSPP](https://github.com/hrydgard/ppsspp/tree/f693ca18084e0860948d8d0312bce69a0c85d01f): `patches/ppsspp.patch` includes ARM compatibility, shader cache and rendering fixes and additional CPU clocks.
 

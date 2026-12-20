@@ -24,6 +24,7 @@ files() {
     copy 'pod.chd' 'dreamcast/POD Speedzone'
     copy 'Re-Volt (Dreamcast).chd' 'dreamcast/Re-Volt (Dreamcast)' 'revolt.chd'
     copy 'segagt.chd' 'dreamcast/Sega GT'
+    copy 'sonicr.cdi' 'dreamcast/Sonic R'
     copy 'sprally.chd' 'dreamcast/South Park Rally'
     copy 'starep1.chd' 'dreamcast/Star Wars Episode I - Racer'
     copy 'td6.chd' 'dreamcast/Test Drive 6 (Dreamcast)'

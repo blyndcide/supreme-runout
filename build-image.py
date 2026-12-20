@@ -98,6 +98,18 @@ def filesystems(tmp):
         cover.write_bytes(data)
         folder = f'::/{platform}/{title}'
         run('mcopy', '-i', fat, cover, folder + '/cover.jpg')
+    # Only tracked portable presets; never copy local game data.
+    for folder, suffix in [('ControlRemaps', 'rmp'), ('GameOverrides', 'cfg')]:
+        run('mmd', '-i', fat, '::/' + folder)
+        cores = set()
+        for name in git('ls-files', '-z', '--', f'GAMES/{folder}/*/*.{suffix}').decode().split('\0')[:-1]:
+            _, _, core, filename = Path(name).parts
+            if core not in cores:
+                run('mmd', '-i', fat, f'::/{folder}/{core}')
+                cores.add(core)
+            item = tmp / ('preset.' + suffix)
+            item.write_bytes(git('show', ':' + name))
+            run('mcopy', '-i', fat, item, f'::/{folder}/{core}/{filename}')
     run('fsck.fat', '-n', fat)
     blank(system, SYSTEM)
     # Match the older cabinet kernel. Fake ownership only inside the staging tree.

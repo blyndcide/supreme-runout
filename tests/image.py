@@ -21,7 +21,7 @@ def verify(image):
     drive = f"{image}@@{fat['start'] * 512}"
     names = set(out('mdir', '-b', '-i', drive, '::/').lower().splitlines())
     assert names == {'::/games.json', '::/copy-games.sh', *('::/' + d + '/' for d in
-                     'bios dreamcast n64 psp ps1 mame2003 fbneo'.split())}, names
+                     'bios dreamcast n64 psp ps1 mame2003 fbneo controlremaps gameoverrides'.split())}, names
     entries = out('mdir', '-b', '-s', '-i', drive, '::/').splitlines()
     assert [x.lower() for x in entries if x.lower().startswith('::/bios/')] == ['::/bios/']
     assert out('mtype', '-i', drive, '::/copy-games.sh') == Path('GAMES/copy-games.sh').read_text()
@@ -29,7 +29,8 @@ def verify(image):
     catalog = json.loads(Path('GAMES/games.json').read_text())
     files = {line[3:] for line in entries
              if line.startswith('::/') and not line.endswith('/')}
-    folders = [entry[3:-1] for entry in entries if entry.endswith('/') and entry.count('/') == 3]
+    folders = [entry[3:-1] for entry in entries if entry.endswith('/') and entry.count('/') == 3
+               and not entry.startswith(('::/ControlRemaps/', '::/GameOverrides/'))]
     assert len(folders) == len(catalog), (len(folders), len(catalog))
     assert {Path(name).name for name in folders} == set(catalog)
     tracked = out('git', 'ls-files', '-z', '--', 'GAMES').strip('\0').split('\0')
@@ -38,7 +39,17 @@ def verify(image):
     image_dirs = {entry[3:-1] for entry in entries if entry.endswith('/')}
     assert source_dirs == image_dirs, sorted(source_dirs ^ image_dirs)
     print(f'PASS {len(folders)} preconfigured game folders and Git directory parity')
-    covers = files - {'games.json', 'copy-games.sh'}
+    remaps = {name[6:] for name in tracked if name.startswith('GAMES/ControlRemaps/') and name.endswith('.rmp')}
+    assert remaps and {name for name in files if name.startswith('ControlRemaps/')} == remaps
+    for name in remaps:
+        assert sp.check_output(['mtype', '-i', drive, '::/' + name]) == sp.check_output(['git', 'show', ':GAMES/' + name]), name
+    print(f'PASS {len(remaps)} FAT32 remaps match source')
+    overrides = {name[6:] for name in tracked if name.startswith('GAMES/GameOverrides/') and name.endswith('.cfg')}
+    assert overrides and {name for name in files if name.startswith('GameOverrides/')} == overrides
+    for name in overrides:
+        assert sp.check_output(['mtype', '-i', drive, '::/' + name]) == sp.check_output(['git', 'show', ':GAMES/' + name]), name
+    print(f'PASS {len(overrides)} per-game overrides match source')
+    covers = files - {'games.json', 'copy-games.sh'} - remaps - overrides
     expected = {name.removeprefix('GAMES/') for name in
                 out('git', 'ls-files', '--', 'GAMES/*/*/cover.jpg').splitlines()}
     assert covers == expected, covers ^ expected
@@ -49,6 +60,7 @@ def verify(image):
         assert data == sp.check_output(['git', 'show', ':GAMES/' + name]), name
     print(f'PASS {len(covers)} covers and no ROMs or BIOS files')
     block = f"{image}?offset={system['start'] * 512}"
+    assert 'Inode:' not in out('debugfs', '-R', 'stat /remaps', block)
     assert 'Inode:' not in out('debugfs', '-R', 'stat /cores/flycast_libretro.so', block)
     for file in ('sdcard_update.sh', 'sdl/menu', 'retroarch', 'volkeys', 'sdl/frontend.sh', 'sdl/run.sh'):
         stat = out('debugfs', '-R', 'stat /' + file, block)

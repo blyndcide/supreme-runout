@@ -115,7 +115,10 @@ chmod 755 /mnt/retroarch 2>/dev/null
 mkdir -p /mnt/.config/retroarch && ln -sf /mnt/retroarch.cfg /mnt/.config/retroarch/retroarch.cfg
 # BEGIN Supreme Runout: p1 holds only data. Keep the menu usable if FAT fails.
 sync; echo 3 > /proc/sys/vm/drop_caches 2>/dev/null
-mount -t vfat -o ro,nosuid,nodev,noexec,utf8 /dev/mmcblk0p1 /mnt/roms >> "$LOG" 2>&1 || mount -t vfat -o ro,nosuid,nodev,noexec /dev/mmcblk0p1 /mnt/roms >> "$LOG" 2>&1
+# RetroArch writes ControlRemaps on FAT. Flush writes immediately; avoid atime writes on ROM reads.
+mount -t vfat -o rw,noatime,sync,nosuid,nodev,noexec,utf8 /dev/mmcblk0p1 /mnt/roms >> "$LOG" 2>&1 ||
+  mount -t vfat -o rw,noatime,sync,nosuid,nodev,noexec /dev/mmcblk0p1 /mnt/roms >> "$LOG" 2>&1 ||
+  mount -t vfat -o ro,nosuid,nodev,noexec /dev/mmcblk0p1 /mnt/roms >> "$LOG" 2>&1
 /bin/sh /mnt/sdl/bios.sh /mnt >> "$LOG" 2>&1
 # Only park the idle stock settings volume. Never detach UBI or change root.
 docs_parked=0

@@ -4,6 +4,7 @@
 !/.gitignore
 !/.gitattributes
 !/README.md
+!/CHANGELOG.md
 !/BUILD.md
 !/Makefile
 !/build-image.py
@@ -34,7 +35,8 @@
 !/SYSTEM/autoconfig/udev/bte_controller.cfg
 !/SYSTEM/config/*/*.cfg
 !/SYSTEM/config/*/*.opt
-!/SYSTEM/remaps/*/*.rmp
+!/GAMES/ControlRemaps/*/*.rmp
+!/GAMES/GameOverrides/*/*.cfg
 /build/
 .git/
 *keychain*

@@ -1,0 +1,26 @@
+# Supreme Runout changelog
+
+## 1.06
+
+- Control changes now save automatically for the current game when you exit normally, including games you add yourself.
+- Back up and share controls and settings from `ControlRemaps` and `GameOverrides` on the Windows-visible `GAMES` drive. Save overrides manually from the Quick Menu.
+- Added a preset for the Dreamcast port of Sonic R. Use the red shifter button to jump and the brake pedal to brake without turning. Steering sensitivity stays at the default.
+- The loading screen animates the button presses for returning to the game selector.
+
+## 1.05
+
+The loading screen now shows how to return to the game selector: hold the yellow button and tap the left orange button twice within three seconds.
+
+**Crazy Taxi** is the only supported NAOMI game. Put the unmodified split-set `crzytaxi.zip` in `GAMES/dreamcast/Crazy Taxi (NAOMI)/` and `naomi.zip` in `GAMES/bios/`. Keep both zipped. The copy script recognizes both names. The Dreamcast version stays in `GAMES/dreamcast/Crazy Taxi/` as `crazytaxi.chd`. Use the exact folder and file names for the arcade memory settings and controls.
+
+- In Dreamcast Crazy Taxi, push the shifter up for Drive and down for Reverse. On NAOMI, hold both orange buttons and Start for two seconds for Test, or both orange buttons and the brake for Service.
+- Flycast Lite preloads 40 shared shader programs compiled on the Supreme cabinet. New effects can still cause a first-use hitch. Quitting normally saves up to eight additional shader IDs for future launches. Incompatible binaries fall back to compilation.
+- The arcade version creates its own local cache from your ROM on first launch. Neither this cache nor the game and BIOS files are distributed.
+
+## 1.04
+
+OutRunners and Rad Rally use a faster System 32 renderer. Double Axle has smoother audio and supports two ROM revisions. The performance logger has been removed.
+
+- **Double Axle:** Put one unmodified `dblaxle.zip` in `GAMES/mame2003/Double Axle/`. The newer parent set includes the complete sound data and plays a little differently. The older 0.78 set still works but can have missing sounds. No separate sound file is needed.
+- **Pole Position I and II:** For split sets, keep the companion `polepos1.zip` beside the selected game ZIP. Don't merge or rename the archives.
+- **Two-speed shifter:** On supported arcade games, push up for low and pull down for high. Returning to center keeps the selected gear. OutRunners uses separate shift inputs.

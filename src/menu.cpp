@@ -50,35 +50,80 @@ static void disc(int x,int y,int radius,unsigned color){
   if(dy)box(x-w,y-dy,2*w+1,1,color);
  }
 }
-static void button(int x,unsigned face,unsigned rim,unsigned highlight){
- disc(x,537,112,0x060c15);disc(x,522,112,0x43566b);disc(x,522,108,0x101824);
- disc(x,522,98,rim);disc(x,518,93,highlight);disc(x,522,92,rim);
- disc(x,522,81,0x402319);disc(x,518,77,highlight);disc(x,522,76,face);
+static constexpr unsigned panel=0x222832;
+static constexpr int musicX=418,backX=640,nextX=862;
+static void notes(int x,int y){
+ for(int i=0;i<34;i++)box(x+i,y-i*12/34,1,12,white);
+ box(x,y,6,35,white);box(x+28,y-10,6,36,white);
+ disc(x-3,y+35,9,white);disc(x+25,y+25,9,white);
+}
+static void arrows(int x,bool forward){
+ for(int offset:{-23,23})for(int i=0;i<42;i++){
+  int h=25*i/41;
+  box(x+offset+(forward?20-i:i-20),398-h,1,2*h+1,forward?0x818895:white);
+ }
+}
+static void button(int x,bool down){
+ bool music=x==musicX,dim=x==nextX;
+ unsigned rim=music?0xffc009:dim?0x9b512a:0xff7614;
+ unsigned dark=music?0xa56803:dim?0x532a1c:0xab3a06;
+ unsigned light=music?0xffec79:dim?0xbd7445:0xffb64c;
+ unsigned face=music?0xffda56:dim?0x925938:0xff9b43;
+ int y=down?559:550;
+ box(x-102,450,204,204,panel);
+ disc(x,560,87,0x0c1016);
+ if(down){disc(x,552,99,dark);disc(x,552,94,light);}
+ disc(x,552,86,dark);disc(x,550,83,rim);disc(x,548,79,light);
+ disc(x,550,76,rim);disc(x,553,68,dark);disc(x,555,65,light);
+ disc(x,552,62,dark);disc(x,y,55,face);
+ disc(x,y+2,52,down?(music?0xfff6bd:0xffd9a0):face);
+ disc(x-47,504,5,light);disc(x-39,497,3,light);
+}
+// Update the existing texture in place. No frame list or animation thread.
+static bool updateArea(SDL_Texture* tex,SDL_Rect r){
+ if(!tex)return true; // software preview
+ auto pixels=static_cast<Uint8*>(page->pixels)+r.y*page->pitch+4*r.x;
+ return SDL_UpdateTexture(tex,&r,pixels,page->pitch)==0;
+}
+static int presses(int frame){
+ bool hold=frame>=3&&frame<17;
+ bool tap=(frame>=6&&frame<9)||(frame>=12&&frame<15);
+ return (hold?1:0)|(tap?2:0);
+}
+static bool animate(SDL_Texture* tex,int frame,int last){
+ for(int i=0;i<10;i++){
+  int age=(frame+10-i)%10;
+  box(443+40*i,242,34,9,age==0?white:age==1?cyan:age==2?0x328e87:0x263b4c);
+ }
+ if(!updateArea(tex,{443,242,394,9}))return false;
+ int state=presses(frame),changed=last<0?3:state^presses(last);
+ if(changed&1){button(musicX,state&1);if(!updateArea(tex,{musicX-102,450,204,204}))return false;}
+ if(changed&2){button(backX,state&2);if(!updateArea(tex,{backX-102,450,204,204}))return false;}
+ return true;
 }
 static void loading(){
  box(0,0,1280,1024,ink);
  for(int x:{262,918})for(int i=0;i<5;i++)for(int j=0;j<2;j++)
   if((i+j)%2==0)box(x+20*i,158+20*j,20,20,white);
  text("LOADING",640,178,510,88,white);
- box(148,325,365,3,0x344456);box(767,325,365,3,0x344456);
- text("TO EXIT",640,326,210,32,cyan);
- button(384,0xffd42b,0xc88308,0xfff4a1);
- box(379,478,12,72,ink);box(379,478,40,15,ink);disc(369,548,22,ink);
- box(610,516,60,12,white);box(634,492,12,60,white);
- button(896,0xff761c,0xc13b09,0xffbc74);
- text("2x",896,518,112,70,ink);
- text("HOLD",384,710,430,70,white);text("TAP TWICE",896,710,456,70,white);
- text("YELLOW MUSIC",384,782,440,32,0xffd42b);
- text("LEFT ORANGE",896,782,440,32,0xff8b38);
- box(148,851,984,2,0x344456);
- text("Keep yellow held for both taps.",640,908,980,32,white);
+ box(148,294,365,3,0x344456);box(767,294,365,3,0x344456);
+ text("TO EXIT",640,295,210,32,cyan);
+ for(int x:{musicX-86,nextX+86})for(int y:{374,642})disc(x,y,28,panel);
+ box(musicX-86,346,616,324,panel);box(musicX-114,374,672,268,panel);
+ notes(musicX-36,377);notes(musicX+6,397);
+ arrows(backX,false);arrows(nextX,true);button(nextX,false);
+ text("HOLD",musicX,705,190,46,white);text("TAP TWICE",backX,705,202,46,white);
+ text("YELLOW MUSIC",musicX,754,192,28,0xffd42b);
+ text("LEFT ORANGE",backX,754,192,28,0xff8b38);
+ box(148,822,984,2,0x344456);
+ text("Keep yellow held for both taps.",640,884,980,32,white);
 }
 int main(int argc,char**argv){
  string mode=argc>1?argv[1]:"";string root=argc>2?argv[2]:"/mnt/roms";catalog(root);
  if(mode=="--list")return listing();
  string last;getline(ifstream("/run/openroad-last"),last);
  for(size_t i=0;i<games.size();i++)if((games[i].rom.empty()?games[i].core:games[i].rom)==last)pos=i;
- if(argc>3)step(atoi(argv[3]));
+ if(argc>3&&mode!="--loading-preview")step(atoi(argv[3]));
  bool preview=mode=="--preview"||mode=="--loading-preview",test=mode=="--test";
  SDL_Window* window=nullptr;SDL_Renderer* renderer=nullptr;SDL_Texture* tex=nullptr;SDL_Joystick* stick=nullptr;
  if(!preview&&!test){
@@ -95,7 +140,7 @@ int main(int argc,char**argv){
  big=TTF_OpenFont("menu.ttf",68);small=TTF_OpenFont("menu.ttf",28);
  page=SDL_CreateRGBSurface(0,1280,1024,32,0xff0000,0xff00,0xff,0xff000000);
  if(!big||!small||!page){cerr<<SDL_GetError();return 2;}
- if(mode=="--loading-preview"){loading();return SDL_SaveBMP(page,"loading.bmp")!=0;}
+ if(mode=="--loading-preview"){loading();animate(nullptr,argc>3?clamp(atoi(argv[3]),0,1999)/100:0,-1);return SDL_SaveBMP(page,"loading.bmp")!=0;}
  bool dirty=true,go=false;int dir=0,shown=pos;Uint32 next=0,start=SDL_GetTicks();
  while(!go){
   if(dirty){draw();dirty=false;
@@ -125,13 +170,23 @@ int main(int argc,char**argv){
  auto& g=games[pos];if(test){cout<<g.core<<'|'<<g.res<<'|'<<g.rom<<endl;return 0;}
  // Replace buffered carousel frames; skip the hint for system entries.
  bool hint=!g.rom.empty();
- if(hint){loading();hint=SDL_UpdateTexture(tex,nullptr,page->pixels,page->pitch)==0;}
+ if(hint){loading();animate(nullptr,0,-1);hint=SDL_UpdateTexture(tex,nullptr,page->pixels,page->pitch)==0;}
  SDL_SetRenderDrawColor(renderer,0,0,0,255);
  for(int i=0;i<3;i++){
   if(!hint||SDL_RenderCopy(renderer,tex,nullptr,nullptr)<0)SDL_RenderClear(renderer);
   SDL_RenderPresent(renderer);
  }
- if(hint)SDL_Delay(2000);
+ if(hint){
+  Uint32 began=SDL_GetTicks();int last=0;
+  for(;;){
+   Uint32 elapsed=SDL_GetTicks()-began;
+   if(elapsed>=2000)break;
+   int frame=elapsed/100;
+   if(frame==last){SDL_Delay(100-elapsed%100);continue;}
+   if(!animate(tex,frame,last)||SDL_RenderCopy(renderer,tex,nullptr,nullptr)<0)break;
+   SDL_RenderPresent(renderer);last=frame;
+  }
+ }
  ofstream("/run/openroad-last")<<(g.rom.empty()?g.core:g.rom)<<'\n';
  TTF_CloseFont(big);TTF_CloseFont(small);TTF_Quit();SDL_FreeSurface(page);if(stick)SDL_JoystickClose(stick);
  SDL_DestroyTexture(tex);SDL_DestroyRenderer(renderer);SDL_DestroyWindow(window);SDL_Quit();

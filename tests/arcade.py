@@ -6,7 +6,7 @@ config = Path('SYSTEM/config')
 for game in ('radr', 'orunners', 'dblaxle'):
     fb = game != 'dblaxle'
     base = config / ('FinalBurn Neo' if fb else 'MAME 2003 (0.78)') / game
-    assert 'audio_latency = "96"' in base.with_suffix('.cfg').read_text().splitlines()
+    assert 'audio_latency = "96"' in (Path('GAMES/GameOverrides') / base.parent.name / (game + '.cfg')).read_text().splitlines()
     opts = base.with_suffix('.opt').read_text().splitlines()
     required = ['fbneo-allow-depth-32 = "disabled"', 'fbneo-fixed-frameskip = "1"',
                 'fbneo-frameskip-type = "Fixed"'] if fb else [
@@ -15,6 +15,18 @@ for game in ('radr', 'orunners', 'dblaxle'):
         assert setting in opts, (game, setting)
 
 settings = Path('SYSTEM/retroarch.cfg').read_text().splitlines()
+assert 'input_remapping_directory = ":/roms/ControlRemaps"' in settings
+assert 'auto_remaps_enable = "true"' in settings and 'remap_save_on_exit = "true"' in settings
+mounts = Path('SYSTEM/sdcard_update.sh').read_text()
+assert 'rw,noatime,sync,nosuid,nodev,noexec,utf8 /dev/mmcblk0p1 /mnt/roms' in mounts
+assert 'ro,nosuid,nodev,noexec /dev/mmcblk0p1 /mnt/roms' in mounts
+assert not Path('SYSTEM/remaps').exists()
+sonic = Path('GAMES/ControlRemaps/FlycastLite/sonicr.rmp').read_text().splitlines()
+for button, target in [('r2', 8), ('x', 0), ('l2', -1), ('l', 12), ('r', 13)]:
+    assert f'input_player1_btn_{button} = "{target}"' in sonic, button
+override = Path('GAMES/GameOverrides/FlycastLite/sonicr.cfg').read_text().splitlines()
+assert {'input_player1_l_axis = "+2"', 'input_player1_r_axis = "+2"'} <= set(override)
+assert all(f.stem == f.parent.name for f in config.glob('*/*.cfg'))
 for key in ('log_to_file', 'log_verbosity'):
     assert [line for line in settings if line.startswith(key + ' =')] == [key + ' = "false"']
 for name, folder, notice in [('fbneo', 'cores', 'src/license.txt'),
