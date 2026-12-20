@@ -4,6 +4,8 @@ import subprocess as sp
 import sys
 from pathlib import Path
 
+NOTICE = 'INSERT IN CABINET TO EXPAND STORAGE.txt'
+
 
 def out(*cmd):
     return sp.check_output(cmd, text=True, stderr=sp.PIPE)
@@ -15,13 +17,25 @@ def verify(image):
     assert table['label'] == 'dos' and table['sectorsize'] == 512
     fat, ext, system = table['partitions']
     assert [part['type'] for part in (fat, ext, system)] == ['c', '5', '83']
-    assert system['node'].endswith('5') and fat['start'] == 2048
-    assert system['start'] + system['size'] == image.stat().st_size // 512
-    assert image.stat().st_size <= 30_000_000_000
+    assert system['node'].endswith('5') and fat['node'].endswith('1')
+    compact = ext['start'] == 2048
+    assert system['start'] == ext['start'] + 2048
+    assert ext['size'] == system['size'] + 2048
+    if compact:
+        assert system['size'] == 512*2048 and fat['start'] == 514*2048
+        assert fat['size'] == 1026*2048
+        assert image.stat().st_size == 1540*1024**2
+    else:
+        assert fat['start'] == 2048 and ext['start'] == fat['start'] + fat['size']
+        assert system['start'] + system['size'] == image.stat().st_size // 512
+        assert image.stat().st_size <= 30_000_000_000
     drive = f"{image}@@{fat['start'] * 512}"
     names = set(out('mdir', '-b', '-i', drive, '::/').lower().splitlines())
-    assert names == {'::/games.json', '::/copy-games.sh', *('::/' + d + '/' for d in
-                     'bios dreamcast n64 psp ps1 mame2003 fbneo controlremaps gameoverrides'.split())}, names
+    root_files = {'games.json', 'copy-games.sh'}
+    if compact:
+        root_files.add(NOTICE)
+    assert names == {'::/' + f.lower() for f in root_files} | {'::/' + d + '/' for d in
+                     'bios dreamcast n64 psp ps1 mame2003 fbneo controlremaps gameoverrides'.split()}, names
     entries = out('mdir', '-b', '-s', '-i', drive, '::/').splitlines()
     assert [x.lower() for x in entries if x.lower().startswith('::/bios/')] == ['::/bios/']
     assert out('mtype', '-i', drive, '::/copy-games.sh') == Path('GAMES/copy-games.sh').read_text()
@@ -49,7 +63,7 @@ def verify(image):
     for name in overrides:
         assert sp.check_output(['mtype', '-i', drive, '::/' + name]) == sp.check_output(['git', 'show', ':GAMES/' + name]), name
     print(f'PASS {len(overrides)} per-game overrides match source')
-    covers = files - {'games.json', 'copy-games.sh'} - remaps - overrides
+    covers = files - root_files - remaps - overrides
     expected = {name.removeprefix('GAMES/') for name in
                 out('git', 'ls-files', '--', 'GAMES/*/*/cover.jpg').splitlines()}
     assert covers == expected, covers ^ expected
@@ -60,6 +74,31 @@ def verify(image):
         assert data == sp.check_output(['git', 'show', ':GAMES/' + name]), name
     print(f'PASS {len(covers)} covers and no ROMs or BIOS files')
     block = f"{image}?offset={system['start'] * 512}"
+    if compact:
+        notice = (Path('GAMES') / NOTICE).read_bytes()
+        assert notice and NOTICE in files
+        assert sp.check_output(['mtype', '-i', drive, '::/' + NOTICE]) == notice
+        assert sp.check_output(['debugfs', '-R', 'cat /expand-notice.txt', block],
+                               stderr=sp.PIPE) == notice
+        assert NOTICE in out('debugfs', '-R', 'cat /sdcard_update.sh', block)
+        print('PASS original setup notice on GAMES and matching SYSTEM copy')
+        with image.open('rb') as f:
+            mbr = f.read(512)
+            f.seek(1024**2)
+            ebr = f.read(512)
+            f.seek(fat['start'] * 512)
+            boot = f.read(512)
+        assert boot[13] == 16 and int.from_bytes(boot[36:40], 'little') == 524288
+        assert sp.check_output(['debugfs','-R','cat /expand.pending',block],
+                               stderr=sp.PIPE) == mbr + ebr + boot
+        assert '0755' in out('debugfs','-R','stat /first-boot',block)
+        assert sp.check_output(['debugfs','-R','cat /first-boot',block],
+                               stderr=sp.PIPE) == sp.check_output(['git','show',':runtime/first-boot'])
+        assert '/mnt/first-boot --cabinet' in out('debugfs','-R','cat /sdcard_update.sh',block)
+        print('PASS compact image geometry, first boot program and matching marker')
+    else:
+        for name in ('expand.pending', 'expand-notice.txt', 'first-boot'):
+            assert 'Inode:' not in out('debugfs', '-R', 'stat /' + name, block)
     assert 'Inode:' not in out('debugfs', '-R', 'stat /remaps', block)
     assert 'Inode:' not in out('debugfs', '-R', 'stat /cores/flycast_libretro.so', block)
     for file in ('sdcard_update.sh', 'sdl/menu', 'retroarch', 'volkeys', 'sdl/frontend.sh', 'sdl/run.sh'):

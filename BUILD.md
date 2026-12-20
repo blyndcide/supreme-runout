@@ -16,11 +16,32 @@ cd supreme-runout
 make image
 ```
 
-Flash `build/supreme-runout.img` to a 32 GB or larger card. The image is 28,000 MiB and does not expand on larger cards. Move it aside before rebuilding. Never run the cabinet boot script on a desktop.
+`make image` builds the compact release image at `build/supreme-runout.img`. Move it aside before rebuilding. Never run the cabinet boot script on a desktop.
 
 The builder uses the Git index for SYSTEM settings, scripts, `GAMES/games.json`, `GAMES/ControlRemaps/<core>/*.rmp`, `GAMES/GameOverrides/<core>/*.cfg` and optional `GAMES/<system>/<game>/cover.jpg` files. Stage intentional edits first. It checks the staged files in `runtime/` against `runtime.sha256`, creates both filesystems from scratch, checks them, then reads back the partition table, catalog and every SYSTEM file. Untracked games, BIOS files, art and saves are not inputs. Filesystem IDs and timestamps can differ between builds.
 
-This assembles prebuilt ARM binaries, **not** a source rebuild. `make cabinet` alone does not update the pinned menu. To update the runtime, stage the reviewed binaries and licenses under `runtime/` (use `git add -f` for new files only), then update and stage `runtime.sha256`. Paths in the manifest are relative to `runtime/`. Check them with `(cd runtime && sha256sum -c ../runtime.sha256)`.
+The image builder assembles prebuilt ARM binaries. To update the runtime, stage the reviewed binaries and licenses under `runtime/` (use `git add -f` for new files only), then update and stage `runtime.sha256`. Paths in the manifest are relative to `runtime/`. Check them with `(cd runtime && sha256sum -c ../runtime.sha256)`.
+
+## First boot and storage
+
+For a separate test output, `make compact` uses the same layout and writes `build/supreme-runout-compact.img`. For the older 28,000 MiB layout on cards of at least 32 GB, `make fixed` writes `build/supreme-runout-fixed.img` without automatic expansion.
+
+The 1,540 MiB image targets 2 GB through 512 GB cards. Flashing erases the card. Verify the flash and optionally add up to about 510 MiB of games before the first boot. Safely eject the card and insert it with the cabinet off. Keep power on during setup. Wait for the selector or follow the restart message. Power off before moving the card back to the PC to add more games. If setup pauses, check the card and back up any files before attempting repairs.
+
+Only the compact build includes `GAMES/INSERT IN CABINET TO EXPAND STORAGE.txt`. Deleting it has no effect on expansion. After setup, the first writable mount removes the notice if it still matches the copy on SYSTEM. User edits are preserved.
+
+The compact layout places the 512 MiB journaled SYSTEM partition (p5 inside p2) first on disk. GAMES remains p1 and starts at 514 MiB. Both FAT32 tables have space for the largest supported card, so cluster addresses stay fixed. Some versions of `sfdisk --verify` count the space before p1 and then count p5 again. Check the exact sector boundaries with `tests/image.py`. Do not reorder partition entries.
+
+Before mounting GAMES, the helper checks the device, original partition records, FAT32 headers and both allocation tables. It extends p1 to the end of the card, updates the backup boot record and free-space information, then updates the primary boot sector. Each sector is flushed and read back. A retry recognizes completed writes. Power loss during a sector write can still damage the card. The helper removes `/mnt/expand.pending` after success. If Linux cannot refresh p1 live, the cabinet asks for a power cycle before using GAMES.
+
+For off-cabinet tests, set `QEMU_ARM` to the ARM user emulator and `LIBROOT` to the cabinet runtime root before running both checks.
+
+```sh
+python3 tests/image.py build/supreme-runout.img
+python3 tests/expand.py build/supreme-runout.img
+```
+
+The expansion tests run the packaged ARM helper on sparse regular files. They check content preservation, interrupted updates, invalid layouts and allocation beyond the initial boundary. Only a cabinet test can verify the display, device checks, live partition refresh and return to the selector.
 
 ## Developer tests
 
@@ -30,7 +51,7 @@ Run `make test` on Linux with GNU Make, a C++17 compiler, Python 3, curl and sha
 
 Use an ARM hard-float toolchain (tested with GCC 8.3), SDL2, SDL2_image, SDL2_ttf and ALSA. Set `BOARD_SYSROOT` to the target development tree and `LIBROOT` to the matching runtime root if separate. Both use `usr/` beneath the root. Set `CROSS_COMPILE` to the compiler prefix including the trailing hyphen.
 
-`make cabinet` builds `build/menu` and `build/volkeys`. Install them as `SYSTEM/sdl/menu` and `SYSTEM/volkeys`. Supply a licensed TrueType font as `SYSTEM/sdl/menu.ttf` (tested with DejaVu Sans Condensed).
+`make cabinet` builds `build/menu`, `build/volkeys` and `build/first-boot`. Review and copy them to `runtime/sdl/menu`, `runtime/volkeys` and `runtime/first-boot` before updating the manifest. Supply a licensed TrueType font as `runtime/sdl/menu.ttf` (tested with DejaVu Sans Condensed).
 
 ## Emulator sources and patches
 

@@ -12,6 +12,9 @@
 !/src/menu.cpp
 !/src/catalog.hpp
 !/src/volkeys.c
+!/src/first-boot.c
+!/src/expand.c
+!/src/expand.h
 !/tests/*.py
 !/patches/*.patch
 !/sources/README.md
@@ -23,6 +26,7 @@
 !/build-flycast.sh
 !/GAMES/games.json
 !/GAMES/copy-games.sh
+!/GAMES/INSERT IN CABINET TO EXPAND STORAGE.txt
 !/GAMES/*/*/cover.jpg
 !/GAMES/*/*/.gitkeep
 !/GAMES/bios/.gitkeep

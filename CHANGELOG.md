@@ -1,5 +1,13 @@
 # Supreme Runout changelog
 
+## 1.07
+
+- The flashable image is now 1,540 MiB, down from 28,000 MiB. It fits SD cards from 2 GB to 512 GB.
+- On first boot, the cabinet expands `GAMES` to fill the remaining space. The setup screen shows progress and the resulting capacity. Keep the cabinet on until setup finishes and restart only if prompted.
+- You can add games before setup using the initial 510 MiB of free space. They stay in place during expansion. The instruction file on `GAMES` disappears after setup unless you edited it.
+
+Existing cards keep their original layout. Back up both partitions before reflashing, including your games, BIOS files, saves, remaps and overrides.
+
 ## 1.06
 
 - Control changes now save automatically for the current game when you exit normally, including games you add yourself.

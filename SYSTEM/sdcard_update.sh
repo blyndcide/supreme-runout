@@ -10,6 +10,12 @@ if [ -f /mnt/enable-debug ]; then LOG=/mnt/retroarch.log; fi
 # END optional diagnostics
 : > "$LOG"
 
+# Only compact images carry this marker. Never mount GAMES after an
+# incomplete resize or while the kernel still sees the shorter partition.
+if [ -f /mnt/expand.pending ]; then
+  /mnt/first-boot --cabinet >> "$LOG" 2>&1 || exit 1
+fi
+
 
 # Seed /run/udev/data for libudev since udevd cannot open a netlink control socket on this kernel
 mkdir -p /run/udev/data
@@ -116,9 +122,18 @@ mkdir -p /mnt/.config/retroarch && ln -sf /mnt/retroarch.cfg /mnt/.config/retroa
 # BEGIN Supreme Runout: p1 holds only data. Keep the menu usable if FAT fails.
 sync; echo 3 > /proc/sys/vm/drop_caches 2>/dev/null
 # RetroArch writes ControlRemaps on FAT. Flush writes immediately; avoid atime writes on ROM reads.
-mount -t vfat -o rw,noatime,sync,nosuid,nodev,noexec,utf8 /dev/mmcblk0p1 /mnt/roms >> "$LOG" 2>&1 ||
-  mount -t vfat -o rw,noatime,sync,nosuid,nodev,noexec /dev/mmcblk0p1 /mnt/roms >> "$LOG" 2>&1 ||
+if mount -t vfat -o rw,noatime,sync,nosuid,nodev,noexec,utf8 /dev/mmcblk0p1 /mnt/roms >> "$LOG" 2>&1 ||
+  mount -t vfat -o rw,noatime,sync,nosuid,nodev,noexec /dev/mmcblk0p1 /mnt/roms >> "$LOG" 2>&1; then
+  # A requested restart can delay this first writable mount until the next boot.
+  notice="/mnt/roms/INSERT IN CABINET TO EXPAND STORAGE.txt"
+  if [ -f /mnt/expand-notice.txt ] && [ ! -e /mnt/expand.pending ]; then
+    if [ ! -e "$notice" ] || { cmp -s /mnt/expand-notice.txt "$notice" && rm "$notice"; }; then
+      rm /mnt/expand-notice.txt
+    fi
+  fi
+else
   mount -t vfat -o ro,nosuid,nodev,noexec /dev/mmcblk0p1 /mnt/roms >> "$LOG" 2>&1
+fi
 /bin/sh /mnt/sdl/bios.sh /mnt >> "$LOG" 2>&1
 # Only park the idle stock settings volume. Never detach UBI or change root.
 docs_parked=0

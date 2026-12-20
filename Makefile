@@ -2,11 +2,23 @@ CROSS_COMPILE ?= arm-linux-gnueabihf-
 LIBROOT ?= $(BOARD_SYSROOT)
 ARM = -O2 -mcpu=cortex-a53 -mfpu=neon-fp-armv8 -mfloat-abi=hard -I$(BOARD_SYSROOT)/usr/include
 LINK = -L$(LIBROOT)/usr/lib -Wl,-rpath-link,$(LIBROOT)/usr/lib:$(LIBROOT)/lib
-.PHONY: test cabinet image
+.PHONY: test cabinet image compact fixed
 .DEFAULT_GOAL := test
 
 image:
 	python3 build-image.py
+
+compact:
+	python3 build-image.py --compact
+
+fixed:
+	python3 build-image.py --fixed
+
+build/first-boot: src/first-boot.c src/expand.c src/expand.h Makefile
+	test -n "$(BOARD_SYSROOT)" && test -n "$(LIBROOT)"
+	mkdir -p build
+	$(CROSS_COMPILE)gcc -Wall -Wextra $(ARM) src/first-boot.c src/expand.c $(LINK) -lSDL2 -lSDL2_ttf -o $@
+	$(CROSS_COMPILE)strip $@
 
 test: build/selector
 	python3 tests/catalog.py
@@ -14,6 +26,7 @@ test: build/selector
 	python3 tests/copier.py
 	python3 tests/naomi.py
 	python3 tests/arcade.py
+	python3 tests/notice.py
 	bash -n sources/build-core.sh
 	@for f in SYSTEM/sdcard_update.sh SYSTEM/sdl/*.sh; do sh -n "$$f" || exit 1; done
 	bash -n build-flycast.sh
@@ -27,7 +40,7 @@ build/json.hpp:
 build/selector: src/catalog.hpp build/json.hpp
 	$(CXX) -std=c++17 -O2 -Ibuild -DLIST_ONLY -x c++ $< -o $@
 
-cabinet: build/json.hpp
+cabinet: build/json.hpp build/first-boot
 	test -n "$(BOARD_SYSROOT)"
 	$(CROSS_COMPILE)g++ -Wno-psabi -std=c++17 $(ARM) -Ibuild -static-libstdc++ -static-libgcc src/menu.cpp $(LINK) -lSDL2 -lSDL2_image -lSDL2_ttf -o build/menu
 	$(CROSS_COMPILE)gcc $(ARM) src/volkeys.c $(LINK) -lasound -o build/volkeys

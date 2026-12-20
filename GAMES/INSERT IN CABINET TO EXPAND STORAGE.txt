@@ -1,0 +1,15 @@
+Welcome to Supreme Runout!
+
+GAMES starts with about 510 MiB free. The first time you turn on your
+OutRun Supreme cabinet with this card inserted, GAMES will expand to
+use the rest of the card. Any games you add now will stay in place.
+
+1. Safely eject the card from your computer.
+2. Insert it into the cabinet with the power off.
+3. Turn on the cabinet and leave it on until setup finishes.
+   If the screen asks you to restart, turn the cabinet off and on.
+4. When the game selector appears, power off before moving the card
+   back to your computer to add more games.
+
+If Windows asks to format SYSTEM, cancel.
+This file disappears automatically after setup.
