@@ -1,5 +1,16 @@
 # Supreme Runout changelog
 
+## 1.08
+
+- The red shifter button now cycles through pause menu choices in Crazy Taxi on Dreamcast.
+- Reduced memory use and unnecessary graphics work in all seven configured Nintendo 64 games.
+- Removed support for Cruis’n USA because persistent slowdown and stuttering made it difficult to play on the cabinet.
+- Fixed horizontal gaps in the California Speed logo and race timer.
+- Increased the audio buffer for Cruis’n World and Exotica and added adaptive frame skipping when audio runs low. World gets extra help during race starts.
+- Renamed the PlayStation menu entry from Racing to Racing (A1 Games). The disc filename stays the same.
+- Restored the default N64 CPU timing for Cruis'n World to address slow racing.
+- Flycast Lite now ships with 43 shaders precompiled on the cabinet. Every Dreamcast and NAOMI game loads the same set, including effects used by Sonic R and F355. Flycast and the seven configured Nintendo 64 games use fixed shader sets and no longer save new shader keys after play.
+
 ## 1.07
 
 - The flashable image is now 1,540 MiB, down from 28,000 MiB. It fits SD cards from 2 GB to 512 GB.

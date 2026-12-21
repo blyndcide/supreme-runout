@@ -45,5 +45,5 @@ with tempfile.TemporaryDirectory() as tmp:
     (card / 'dreamcast/other.chd').touch()
     assert launch('dreamcast/other.chd')[:3] == [pool, '', '']
 cache = Path('runtime/flycast-lite/shader-pool')
-assert set(cache.iterdir()) == {cache / f'program-{i}.bin' for i in range(40)}
+assert set(cache.iterdir()) == {cache / f'program-{i}.bin' for i in range(43)}
 print('PASS NAOMI import, shared shader pool, launch and cache isolation')

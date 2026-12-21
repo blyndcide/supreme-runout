@@ -21,6 +21,17 @@ mounts = Path('SYSTEM/sdcard_update.sh').read_text()
 assert 'rw,noatime,sync,nosuid,nodev,noexec,utf8 /dev/mmcblk0p1 /mnt/roms' in mounts
 assert 'ro,nosuid,nodev,noexec /dev/mmcblk0p1 /mnt/roms' in mounts
 assert not Path('SYSTEM/remaps').exists()
+n64 = config / 'Mupen64Plus-Next'
+defaults = (n64 / 'Mupen64Plus-Next.opt').read_text().splitlines()
+assert 'mupen64plus-alt-map = "True"' in defaults
+# California Speed needs accurate coordinates for the title and race timer.
+key = 'mupen64plus-EnableInaccurateTextureCoordinates'
+assert f'{key} = "True"' in defaults
+assert f'{key} = "False"' in (n64 / 'calspeed.opt').read_text().splitlines()
+taxi = Path('GAMES/ControlRemaps/FlycastLite/crazytaxi.rmp').read_text().splitlines()
+# Red shifter sends left stick down. Keep both gears and orange buttons intact.
+for button, target in [('x', 18), ('up', 8), ('down', 0), ('a', 0), ('b', 8)]:
+    assert f'input_player1_btn_{button} = "{target}"' in taxi, button
 sonic = Path('GAMES/ControlRemaps/FlycastLite/sonicr.rmp').read_text().splitlines()
 for button, target in [('r2', 8), ('x', 0), ('l2', -1), ('l', 12), ('r', 13)]:
     assert f'input_player1_btn_{button} = "{target}"' in sonic, button
@@ -31,14 +42,17 @@ for key in ('log_to_file', 'log_verbosity'):
     assert [line for line in settings if line.startswith(key + ' =')] == [key + ' = "false"']
 for name, folder, notice in [('fbneo', 'cores', 'src/license.txt'),
                              ('mame2003', 'cores', 'LICENSE.md'),
+                             ('mupen64plus_next', 'cores', 'LICENSE'),
                              ('flycast', 'flycast-lite', 'LICENSE')]:
     core = (Path('runtime') / folder / (name + '_libretro.so')).read_bytes()
     assert core[:6] == b'\x7fELF\x01\x01' and core[18:20] == b'\x28\x00', name
-    for marker in (b'pacing.csv', b'RUNOUT_TEST', b'sprite_wait_us', b'shortwrites,buffer_reports',
+    if name == 'mupen64plus_next':
+        assert b'RUNOUT_N64_GAME' in core
+    for marker in (b'pacing.csv', b'-frames.csv', b'RUNOUT_TEST', b'TAXI_BENCH', b'sprite_wait_us', b'shortwrites,buffer_reports',
                    b'DCM t_ms=', b'LITE build=', b'/mnt/system/dblaxle'):
         assert marker not in core, (name, marker)
     with tarfile.open('sources/' + name + '.tar.gz') as archive:
-        license_file = Path('runtime/licenses') / (folder if name == 'flycast' else name)
+        license_file = Path('runtime/licenses') / {'flycast': folder, 'mupen64plus_next': 'mupen64plus'}.get(name, name)
         license_data = archive.extractfile(name + '/' + notice)
         assert license_data and license_data.read() == license_file.with_suffix('.txt').read_bytes()
         for line in Path('patches/' + name + '.patch').read_bytes().splitlines():

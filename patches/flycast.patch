@@ -358,7 +358,7 @@ index 685a469..62514f7 100644
  		WARN_LOG(GDROM, "WARNING: chd: Total frames is wrong: %u frames in %zu tracks", total_frames, tracks.size());
  
 diff --git a/core/libretro/libretro.cpp b/core/libretro/libretro.cpp
-index ff18133..3d8e56e 100644
+index ff18133..42f6b87 100644
 --- a/core/libretro/libretro.cpp
 +++ b/core/libretro/libretro.cpp
 @@ -1,3 +1,5 @@
@@ -434,18 +434,16 @@ index ff18133..3d8e56e 100644
     dc_reset(true);
  
  #if !defined(TARGET_NO_THREADS)
-@@ -1828,6 +1868,10 @@ static bool set_opengl_hw_render(u32 preferred)
+@@ -1828,6 +1868,8 @@ static bool set_opengl_hw_render(u32 preferred)
  // Loading/unloading games
  bool retro_load_game(const struct retro_game_info *game)
  {
 +
-+   extern void runoutBegin(const char *);
 +   cabinetKeys = CabinetTestKeys{};
-+   runoutBegin(game ? game->path : nullptr);
     const char *dir = NULL;
     const char *vmu_dir = NULL;
  #ifdef _WIN32
-@@ -2023,6 +2067,7 @@ bool retro_load_game(const struct retro_game_info *game)
+@@ -2023,6 +2065,7 @@ bool retro_load_game(const struct retro_game_info *game)
        snprintf(nvmem_file2, sizeof(nvmem_file2), "%s%s.nvmem2", save_dir, g_base_name);
     }
  
@@ -453,16 +451,7 @@ index ff18133..3d8e56e 100644
     dc_prepare_system();
  
     if (dc_init())
-@@ -2070,6 +2115,8 @@ void retro_unload_game(void)
-    else
- #endif
- 	   dc_term();
-+   extern void runoutSave();
-+   runoutSave();
- }
- 
- 
-@@ -2249,7 +2296,7 @@ const char* retro_get_system_directory(void)
+@@ -2249,7 +2292,7 @@ const char* retro_get_system_directory(void)
  
  void retro_get_system_info(struct retro_system_info *info)
  {
@@ -471,7 +460,7 @@ index ff18133..3d8e56e 100644
  #ifndef GIT_VERSION
  #define GIT_VERSION ""
  #endif
-@@ -2677,16 +2724,20 @@ static void UpdateInputStateNaomi(u32 port)
+@@ -2677,16 +2720,20 @@ static void UpdateInputStateNaomi(u32 port)
                   ret |= (1 << id);
          }
  
@@ -495,7 +484,7 @@ index ff18133..3d8e56e 100644
                   break;
                default:
 diff --git a/core/rend/gles/gles.cpp b/core/rend/gles/gles.cpp
-index 86df5f2..47944cf 100644
+index 86df5f2..e2d4af7 100644
 --- a/core/rend/gles/gles.cpp
 +++ b/core/rend/gles/gles.cpp
 @@ -1,9 +1,16 @@
@@ -569,34 +558,19 @@ index 86df5f2..47944cf 100644
  	}
  	#endif
  	
-@@ -337,6 +341,26 @@ GLuint paletteTextureId;
+@@ -337,6 +341,11 @@ GLuint paletteTextureId;
  
  glm::mat4 ViewportMatrix;
  
 +static uint64_t uniformEpoch=1;
-+static runout::Profile profile;
 +static runout::Binaries binaries;
 +static GLuint pipelineVS[2] = {}; // One vertex shader per interpolation mode, per context.
-+static bool profileReady=false, warming=false;
-+
-+void runoutBegin(const char *file)
-+{
-+    profile.begin(file);
-+    profileReady=false;
-+}
-+
-+void runoutSave()
-+{
-+    if (profileReady && profile.dirty) {
-+        profile.save();
-+    }
-+    profileReady=false;
-+}
++static bool warming=false;
 +
  PipelineShader *GetProgram(bool cp_AlphaTest, bool pp_InsideClipping,
  		bool pp_Texture, bool pp_UseAlpha, bool pp_IgnoreTexA, u32 pp_ShadInstr, bool pp_Offset,
  		u32 pp_FogCtrl, bool pp_Gouraud, bool pp_BumpMap, bool fog_clamping, bool trilinear,
-@@ -358,7 +382,10 @@ PipelineShader *GetProgram(bool cp_AlphaTest, bool pp_InsideClipping,
+@@ -358,7 +367,10 @@ PipelineShader *GetProgram(bool cp_AlphaTest, bool pp_InsideClipping,
  	rv<<=1; rv|=trilinear;
  	rv<<=1; rv|=palette;
  
@@ -607,19 +581,16 @@ index 86df5f2..47944cf 100644
  	if (shader->program == 0)
  	{
  		shader->cp_AlphaTest = cp_AlphaTest;
-@@ -374,9 +401,31 @@ PipelineShader *GetProgram(bool cp_AlphaTest, bool pp_InsideClipping,
+@@ -374,9 +386,28 @@ PipelineShader *GetProgram(bool cp_AlphaTest, bool pp_InsideClipping,
  		shader->fog_clamping = fog_clamping;
  		shader->trilinear = trilinear;
  		shader->palette = palette;
 -		CompilePipelineShader(shader);
-+		bool valid=CompilePipelineShader(shader);
-+		shader->uniformEpoch=uniformEpoch;
-+		if (valid && profileReady && !warming) {
-+			profile.learn(rv);
++        CompilePipelineShader(shader);
++        shader->uniformEpoch=uniformEpoch;
 +#ifdef RUNOUT_SURVEY
-+			fprintf(stderr,"PROFILE_MISS key=%04x\n",rv);
++        if (!warming) fprintf(stderr,"PROFILE_MISS key=%04x\n",rv);
 +#endif
-+		}
 +	}
 +	else if (shader->uniformEpoch!=uniformEpoch)
 +	{
@@ -640,12 +611,12 @@ index 86df5f2..47944cf 100644
  #ifdef RPI4_SET_UNIFORM_ATTRIBUTES_BUG
  	// rpi 4 has a bug where it does not save uniform and attribute state with
  	// the program, so they have to be reinit each time you reuse the program
-@@ -495,12 +544,16 @@ GLuint gl_CompileShader(const char* shader,GLuint type)
+@@ -495,12 +526,16 @@ GLuint gl_CompileShader(const char* shader,GLuint type)
  	return rv;
  }
  
 -GLuint gl_CompileAndLink(const char* VertexShader, const char* FragmentShader)
-+static GLuint linkProgram(const char* VertexShader, const char* FragmentShader, GLuint *cachedVS, bool capture)
++static GLuint linkProgram(const char* VertexShader, const char* FragmentShader, GLuint *cachedVS)
  {
  	GLint compile_log_len;
  	GLint result;
@@ -659,15 +630,7 @@ index 86df5f2..47944cf 100644
  	GLuint ps      = gl_CompileShader(FragmentShader ,GL_FRAGMENT_SHADER);
  	GLuint program = glCreateProgram();
  
-@@ -520,6 +573,7 @@ GLuint gl_CompileAndLink(const char* VertexShader, const char* FragmentShader)
- 	glBindFragDataLocation(program, 0, "FragColor");
- #endif
- 
-+	if (capture) binaries.param(program,runout::Binaries::retrievable,GL_TRUE);
- 	glLinkProgram(program);
- 	glGetProgramiv(program, GL_LINK_STATUS, &result);
- 	glGetProgramiv(program, GL_INFO_LOG_LENGTH, &compile_log_len);
-@@ -542,7 +596,7 @@ GLuint gl_CompileAndLink(const char* VertexShader, const char* FragmentShader)
+@@ -542,7 +577,7 @@ GLuint gl_CompileAndLink(const char* VertexShader, const char* FragmentShader)
  		die("shader compile fail\n");
  	}
  
@@ -676,21 +639,21 @@ index 86df5f2..47944cf 100644
  	glDeleteShader(ps);
  
  	glcache.UseProgram(program);
-@@ -552,7 +606,12 @@ GLuint gl_CompileAndLink(const char* VertexShader, const char* FragmentShader)
+@@ -552,7 +587,12 @@ GLuint gl_CompileAndLink(const char* VertexShader, const char* FragmentShader)
  	return program;
  }
  
 -bool CompilePipelineShader(	PipelineShader* s)
 +GLuint gl_CompileAndLink(const char* vs, const char* fs)
 +{
-+    return linkProgram(vs,fs,nullptr,false);
++    return linkProgram(vs,fs,nullptr);
 +}
 +
 +bool CompilePipelineShader(PipelineShader* s)
  {
  	char vshader[8192];
  
-@@ -562,12 +621,22 @@ bool CompilePipelineShader(	PipelineShader* s)
+@@ -562,12 +602,20 @@ bool CompilePipelineShader(	PipelineShader* s)
  	char pshader[8192];
  
  	rc = sprintf(pshader,PixelPipelineShader, gl.glsl_version_header, gl.gl_version,
@@ -702,21 +665,19 @@ index 86df5f2..47944cf 100644
  	verify(rc + 1 <= (int)sizeof(pshader));
  
 -	s->program=gl_CompileAndLink(vshader, pshader);
-+	const bool cache=warming && !binaries.dir.empty() && binaries.slot<runout::Profile::limit;
-+    uint64_t signature=0;
-+    if (cache) {
-+        signature=binaries.text(binaries.text(binaries.driver,vshader),pshader);
++    if (warming && !binaries.dir.empty()) {
++        const auto signature=binaries.text(binaries.text(binaries.driver,vshader),pshader);
 +        s->program=binaries.load(signature);
 +    }
-+    if (!s->program) {
-+        s->program=linkProgram(vshader,pshader,&pipelineVS[s->pp_Gouraud],cache);
-+        if (cache) binaries.store(signature,s->program);
-+    } else glcache.UseProgram(s->program);
++    if (!s->program)
++        s->program=linkProgram(vshader,pshader,&pipelineVS[s->pp_Gouraud]);
++    else
++        glcache.UseProgram(s->program);
 +    s->switches=glGetUniformLocation(s->program,"u_switches");
  
  
  	//setup texture 0 as the input for the shader
-@@ -666,6 +735,7 @@ static void gl_delete_shaders()
+@@ -666,6 +714,7 @@ static void gl_delete_shaders()
  			glDeleteProgram(it.second.program);
  	}
  	gl.shaders.clear();
@@ -724,7 +685,7 @@ index 86df5f2..47944cf 100644
  	glDeleteProgram(gl.modvol_shader.program);
  	gl.modvol_shader.program = 0;
  }
-@@ -691,6 +761,68 @@ static void gl_term(void)
+@@ -691,6 +740,63 @@ static void gl_term(void)
  	gl_delete_shaders();
  }
  
@@ -733,10 +694,6 @@ index 86df5f2..47944cf 100644
 +{
 +    const bool naomi=settings.System==DC_PLATFORM_NAOMI;
 +    if (!naomi && settings.System!=DC_PLATFORM_DREAMCAST) return;
-+    if (!profileReady) {
-+        profile.init();
-+        profileReady=true;
-+    }
 +    warming=true;
 +    #ifdef RUNOUT_CALIBRATION
 +    const auto start = std::chrono::steady_clock::now();
@@ -760,8 +717,8 @@ index 86df5f2..47944cf 100644
 +#endif
 +    binaries.start(gl.is_gles, gl.gl_major, gl.gl_minor);
 +    unsigned ready = 0;
-+    for (unsigned k : profile.keys) {
-+        binaries.slot=ready;
++    for (unsigned k : runout::pool) {
++        binaries.slot = ready;
 +        PipelineShader *shader = GetProgram((k >> 13) & 1, (k >> 14) & 1,
 +            (k >> 12) & 1, (k >> 11) & 1, (k >> 10) & 1, (k >> 8) & 3, (k >> 7) & 1,
 +            (k >> 5) & 3, (k >> 4) & 1, (k >> 3) & 1, (k >> 2) & 1, (k >> 1) & 1, k & 1);
@@ -775,25 +732,24 @@ index 86df5f2..47944cf 100644
 +        }
 +        ready++;
 +#ifdef RUNOUT_CALIBRATION
-+        if (ready==23 || ready==profile.size()) measure(ready);
++        if (ready==23 || ready==runout::poolSize) measure(ready);
 +#endif
 +    }
 +    glcache.UseProgram(gl.modvol_shader.program);
 +    warming=false;
 +    if (getenv("RUNOUT_VERIFY_CACHE"))
 +        fprintf(stderr, "CACHE_CHECK ready=%u hits=%u writes=%u rejected=%u\n",
-+                ready, binaries.hits, binaries.writes, binaries.rejects);
++                ready, binaries.hits, 0u, binaries.rejects);
 +#ifdef RUNOUT_CALIBRATION
-+    binaries.finish();
-+    fprintf(stderr, "PROFILE_READY seeded=%u learned=%u count=%u elapsed_us=%lld\n",
-+            profile.seeded,profile.size()-profile.seeded,ready,(long long)std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now()-start).count());
++    fprintf(stderr, "PROFILE_READY fixed=%u count=%u elapsed_us=%lld\n",
++            runout::poolSize,ready,(long long)std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now()-start).count());
 +#endif
 +}
 +
  static bool gl_create_resources(void)
  {
  	/* create VBOs */
-@@ -710,6 +842,7 @@ static bool gl_create_resources(void)
+@@ -710,6 +816,7 @@ static bool gl_create_resources(void)
  	gl.modvol_shader.normal_matrix  = glGetUniformLocation(gl.modvol_shader.program, "normal_matrix");
  	gl.modvol_shader.depth_scale = glGetUniformLocation(gl.modvol_shader.program, "depth_scale");
  	gl.modvol_shader.sp_ShaderColor = glGetUniformLocation(gl.modvol_shader.program, "sp_ShaderColor");
@@ -801,7 +757,7 @@ index 86df5f2..47944cf 100644
  
  	return true;
  }
-@@ -872,11 +1005,8 @@ static bool RenderFrame(void)
+@@ -872,11 +979,8 @@ static bool RenderFrame(void)
  
  	ShaderUniforms.PT_ALPHA=(PT_ALPHA_REF&0xFF)/255.0f;
  
@@ -815,7 +771,7 @@ index 86df5f2..47944cf 100644
  
  	//setup render target first
  	if (is_rtt)
-@@ -1153,4 +1283,4 @@ struct glesrend : Renderer
+@@ -1153,4 +1257,4 @@ struct glesrend : Renderer
  	}
  };
  
@@ -837,26 +793,19 @@ index 716484b..f77c803 100644
  
 diff --git a/core/rend/gles/program_pool.h b/core/rend/gles/program_pool.h
 new file mode 100644
-index 0000000..9db401d
+index 0000000..e5452ed
 --- /dev/null
 +++ b/core/rend/gles/program_pool.h
-@@ -0,0 +1,105 @@
+@@ -0,0 +1,74 @@
 +#pragma once
-+// Cabinet GLES / host GL. Private, bounded slots. No filesystem or binary
-+// extraction on gameplay misses: save only their keys on clean unload, then
-+// compile and persist their binaries during the next launch's warmup.
++// The shared pool is read-only, including on a cache miss.
 +namespace runout {
 +struct Binaries {
 +    using Put = void (*)(GLuint, GLenum, const void *, GLsizei);
-+    using Get = void (*)(GLuint, GLsizei, GLsizei *, GLenum *, void *);
-+    using Param = void (*)(GLuint, GLenum, GLint);
 +    Put put = nullptr;
-+    Get get = nullptr;
-+    Param param = nullptr;
-+    enum { maxBytes=128*1024, numFormats=0x87fe, formats=0x87ff,
-+           retrievable=0x8257, binaryLength=0x8741 };
++    enum { maxBytes=128*1024, numFormats=0x87fe, formats=0x87ff };
 +    struct Header { uint64_t source, checksum; uint32_t fmt, length; };
-+    unsigned hits=0, writes=0, bytes=0, rejects=0, slot=0;
++    unsigned hits=0, bytes=0, rejects=0, slot=0;
 +    GLint count=0, allowed[32]={};
 +    uint64_t driver=14695981039346656037ULL;
 +    std::string dir;
@@ -881,9 +830,7 @@ index 0000000..9db401d
 +        glsm_ctl(GLSM_CTL_PROC_ADDRESS_GET,&ctx);
 +        if (!ctx.addr) return;
 +        put=reinterpret_cast<Put>(ctx.addr("glProgramBinary"));
-+        get=reinterpret_cast<Get>(ctx.addr("glGetProgramBinary"));
-+        param=reinterpret_cast<Param>(ctx.addr("glProgramParameteri"));
-+        if (!get || !put || !param) return;
++        if (!put) return;
 +        glGetIntegerv(numFormats,&count);
 +        if(count<=0 || count>32) return;
 +        glGetIntegerv(formats,allowed);
@@ -896,7 +843,9 @@ index 0000000..9db401d
 +        }
 +        dir=p;
 +    }
-+    std::string path() const { return dir+"/program-"+std::to_string(slot)+".bin"; }
++    std::string path() const {
++        return dir + "/program-" + std::to_string(slot) + ".bin";
++    }
 +    GLuint load(uint64_t src) {
 +        int fd=open(path().c_str(),O_RDONLY|O_NOFOLLOW|O_NONBLOCK);
 +        if(fd<0) return 0;
@@ -920,40 +869,15 @@ index 0000000..9db401d
 +        ++rejects;
 +        return 0;
 +    }
-+    void store(uint64_t src,GLuint program) {
-+        GLint len=0;
-+        glGetProgramiv(program,binaryLength,&len);
-+        if(len<=0 || len>maxBytes) return;
-+        std::vector<unsigned char> data(len);
-+        GLenum fmt=0; GLsizei used=0;
-+        get(program,len,&used,&fmt,data.data());
-+        if(used<=0 || used>len || !supported(fmt)) return;
-+        Header h{src,hash(src^fmt,data.data(),used),fmt,uint32_t(used)};
-+        auto dest=path(), tmp=dir+"/pending.tmp";
-+        struct stat st;
-+        if(lstat(dest.c_str(),&st)==0 ? !S_ISREG(st.st_mode) : errno!=ENOENT) return;
-+        // Fixed temporary name bounds debris after power loss. One emulator at a time.
-+        unlink(tmp.c_str());
-+        int fd=open(tmp.c_str(),O_WRONLY|O_CREAT|O_EXCL|O_NOFOLLOW,0600);
-+        if(fd<0) return;
-+        bool ok=write(fd,&h,sizeof h)==sizeof h && write(fd,data.data(),used)==used;
-+        if(close(fd) || !ok || rename(tmp.c_str(),dest.c_str())) { unlink(tmp.c_str()); return; }
-+        ++writes; bytes+=used;
-+    }
-+    void finish() {
-+        fprintf(stderr,"BINCACHE hits=%u writes=%u enabled=%d formats=%d rejected=%u bytes=%u\n",
-+                hits,writes,int(!dir.empty()),count,rejects,bytes);
-+    }
 +};
 +}
 diff --git a/core/rend/gles/shader_profile.h b/core/rend/gles/shader_profile.h
 new file mode 100644
-index 0000000..a8aed7a
+index 0000000..5e79f66
 --- /dev/null
 +++ b/core/rend/gles/shader_profile.h
-@@ -0,0 +1,89 @@
+@@ -0,0 +1,23 @@
 +#pragma once
-+#include <algorithm>
 +#include <cerrno>
 +#include <cstdint>
 +#include <cstdio>
@@ -965,79 +889,14 @@ index 0000000..a8aed7a
 +#include <unistd.h>
 +
 +namespace runout {
-+// Numeric pipeline states only. Bump v2 if GetProgram's packing changes.
-+struct Profile {
-+    enum { limit = 48 };
-+    std::vector<unsigned> keys;
-+    unsigned seeded = 0;
-+    bool dirty = false;
-+    std::string path;
-+    std::string content;
-+    unsigned size() const { return (unsigned)keys.size(); }
-+    bool contains(unsigned k) const { return std::find(keys.begin(),keys.end(),k)!=keys.end(); }
-+    bool add(unsigned k) {
-+        k &= ~0xc80u;
-+        if (k >= 0x8000 || size() >= limit || contains(k)) return false;
-+        keys.push_back(k);
-+        return true;
-+    }
-+    void begin(const char *file) {
-+        *this = Profile{};
-+        if (file) content = file;
-+        keys.reserve(limit);
-+    }
-+    void seed(std::initializer_list<unsigned> states) { for (auto k:states) add(k); }
-+    void init() {
-+        // Observed across both platforms, without per-title dispatch.
-+        seed({0x0050,0x0110,0x0130,0x0140,0x0150,0x0340,0x0350,0x1000,0x1010,0x1040,0x1100,0x1110,0x1140,0x1150,0x1200,0x1210,0x1300,0x1310,0x1340,0x1350,0x2140,0x3350,0x4140,0x0000,0x0040,0x0100,0x0300,0x0310,0x1050,0x1130,0x2000,0x3110,0x3130,0x3150,0x3300,0x3310,0x3340,0x5100,0x5110,0x5150});
-+        seeded = size();
-+        const char *dir = getenv("FLYCAST_PROFILE_DIR");
-+        if (!dir || *dir!='/' || content.empty()) return;
-+        path = std::string(dir)+"/pool-v2.keys";
-+        load();
-+    }
-+    void learn(unsigned k) { if (add(k)) dirty=true; }
-+    void load() {
-+        int fd=open(path.c_str(),O_RDONLY|O_NOFOLLOW|O_NONBLOCK);
-+        if (fd<0) return;
-+        struct stat st;
-+        char buf[5*limit+1];
-+        bool ok=fstat(fd,&st)==0 && S_ISREG(st.st_mode) && st.st_size>0 && st.st_size<=5*limit;
-+        ssize_t n=ok? read(fd,buf,sizeof(buf)) : -1;
-+        close(fd);
-+        if (n<=0 || n!=st.st_size || n%5) return;
-+        unsigned parsed[limit];
-+        for (int i=0;i<n;i+=5) {
-+            unsigned k=0;
-+            for (int j=0;j<4;j++) {
-+                char c=buf[i+j];
-+                if (c>='0' && c<='9') k=k*16+c-'0';
-+                else if (c>='a' && c<='f') k=k*16+c-'a'+10;
-+                else return;
-+            }
-+            if (k>=0x8000 || buf[i+4]!='\n') return;
-+            parsed[i/5]=k;
-+        }
-+        for (int i=0;i<n/5;i++) add(parsed[i]);
-+    }
-+    bool save() {
-+        if (!dirty) return true;
-+        if (path.empty()) return false;
-+        struct stat st;
-+        if (lstat(path.c_str(),&st)==0 ? !S_ISREG(st.st_mode) : errno!=ENOENT) return false;
-+        std::string tmp=path+".tmp.XXXXXX";
-+        int fd=mkstemp(&tmp[0]);
-+        if (fd<0) return false;
-+        FILE *f=fdopen(fd,"w");
-+        bool ok=f!=nullptr;
-+        if (f) {
-+            for (unsigned i=seeded;i<size();i++) if (fprintf(f,"%04x\n",keys[i])!=5) ok=false;
-+            if (fflush(f) || fsync(fd)) ok=false;
-+            if (fclose(f)) ok=false;
-+        } else close(fd);
-+        if (!ok || rename(tmp.c_str(),path.c_str())) { unlink(tmp.c_str()); return false; }
-+        dirty=false;
-+        return true;
-+    }
++// Keep this order: each index identifies an existing cabinet program-N.bin.
++static constexpr unsigned pool[] = {
++    0x0050, 0x0110, 0x0130, 0x0140, 0x0150, 0x0340, 0x0350, 0x1000,
++    0x1010, 0x1040, 0x1100, 0x1110, 0x1140, 0x1150, 0x1200, 0x1210,
++    0x1300, 0x1310, 0x1340, 0x1350, 0x2140, 0x3350, 0x4140, 0x0000,
++    0x0040, 0x0100, 0x0300, 0x0310, 0x1050, 0x1130, 0x2000, 0x3110,
++    0x3130, 0x3150, 0x3300, 0x3310, 0x3340, 0x5100, 0x5110, 0x5150,
++    0x2050, 0x1102, 0x1112, // Sonic R and F355, warmed for every title.
 +};
++static constexpr unsigned poolSize = sizeof(pool) / sizeof(pool[0]);
 +}

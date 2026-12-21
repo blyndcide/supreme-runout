@@ -6,7 +6,7 @@ Play arcade and console racing games on the **Arcade1Up OutRun Supreme** with th
 
 ## Quick start
 
-1. **[Download the SD card image](https://github.com/blyndcide/supreme-runout/releases/download/v1.07/supreme-runout.img.zip)** or [build it yourself](BUILD.md). **Flashing erases the card.** Back up anything you want to keep. Extract the ZIP, then flash `supreme-runout.img` to a 2 GB to 512 GB card with [balenaEtcher](https://etcher.balena.io/). Verify the write. If Windows asks to format `SYSTEM`, **cancel**.
+1. **[Download the SD card image](https://github.com/blyndcide/supreme-runout/releases/download/v1.08/supreme-runout.img.zip)** or [build it yourself](BUILD.md). **Flashing erases the card.** Back up anything you want to keep. Extract the ZIP, then flash `supreme-runout.img` to a 2 GB to 512 GB card with [balenaEtcher](https://etcher.balena.io/). Verify the write. If Windows asks to format `SYSTEM`, **cancel**.
 2. **Let the cabinet expand the card.** `GAMES` starts with about 510 MiB free. You can add games that fit now. Safely eject the card, insert it with the cabinet off and power on. The cabinet expands `GAMES` to use the remaining space and keeps any games you added. Leave it on until setup finishes. Restart only if prompted.
 3. **Add your games.** Once the selector appears, power off before moving the card back to your computer. Open `GAMES` and put each ROM in its matching folder. The game folders are already there.
 4. **Play.** Safely eject the card and insert it with the cabinet powered off. Power on, turn the wheel to browse and press **Start** or step on the gas.
@@ -51,7 +51,10 @@ You can add these files at any time. On every startup, the cabinet copies missin
 
 To play the factory games, select **Return to OutRun Supreme** or power off and remove the card.
 
-On supported two-speed arcade games, push up for low and pull down for high. In Crazy Taxi, push up for Drive and down for Reverse. For NAOMI Test, hold both orange buttons and Start for two seconds. For Service, hold both orange buttons and the brake.
+On supported two-speed arcade games, push up for low and pull down for high. In Crazy Taxi, push up for Drive and down for Reverse.
+
+- **Crazy Taxi (Dreamcast)** — Tap the red shifter button to cycle through pause menu choices. Press right orange to confirm.
+- **Crazy Taxi (NAOMI)** — Wait for the Crazy Taxi title screen before pressing Start. Pressing Start during the NAOMI logo can open the System Menu. For Test, hold both orange buttons and Start for two seconds. For Service, hold both orange buttons and the brake.
 
 ## Game folders
 

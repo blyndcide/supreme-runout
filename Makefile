@@ -25,6 +25,7 @@ test: build/selector
 	python3 tests/launch.py
 	python3 tests/copier.py
 	python3 tests/naomi.py
+	python3 tests/shaders.py
 	python3 tests/arcade.py
 	python3 tests/notice.py
 	bash -n sources/build-core.sh

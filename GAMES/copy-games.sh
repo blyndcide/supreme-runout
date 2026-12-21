@@ -81,7 +81,7 @@ files() {
     copy 'NFS3.chd' 'ps1/Need for Speed III - Hot Pursuit'
     copy 'R4 - Ridge Racer Type 4 (USA).chd' 'ps1/R4 - Ridge Racer Type 4'
     copy 'RC Revenge (USA).chd' 'ps1/RC Revenge'
-    copy 'Racing (USA) (En,Fr,Es).chd' 'ps1/Racing'
+    copy 'Racing (USA) (En,Fr,Es).chd' 'ps1/Racing (A1 Games)'
     copy 'Rage Racer (USA).chd' 'ps1/Rage Racer'
     copy 'Re-Volt (PS1).chd' 'ps1/Re-Volt (PS1)' 'Re-Volt (USA).chd'
     copy 'Ridge Racer (USA).chd' 'ps1/Ridge Racer'

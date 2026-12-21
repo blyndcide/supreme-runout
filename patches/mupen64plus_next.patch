@@ -1,0 +1,407 @@
+diff --git a/GLideN64/src/Combiner.cpp b/GLideN64/src/Combiner.cpp
+index 7cadc5e..195e308 100644
+--- a/GLideN64/src/Combiner.cpp
++++ b/GLideN64/src/Combiner.cpp
+@@ -126,8 +126,7 @@ void CombinerInfo::destroy()
+ 	m_texrectColorAndDepthDownscaleCopyProgram.reset();
+ 
+ 	m_pCurrent = nullptr;
+-	if (config.generalEmulation.enableShadersStorage != 0)
+-		_saveShadersStorage();
++	// The cabinet loads fixed shader sets. Discard gameplay misses at exit.
+ 	m_shadersLoaded = 0;
+ 	for (auto cur = m_combiners.begin(); cur != m_combiners.end(); ++cur)
+ 		delete cur->second;
+diff --git a/GLideN64/src/Graphics/OpenGLContext/GLSL/glsl_ShaderStorage.cpp b/GLideN64/src/Graphics/OpenGLContext/GLSL/glsl_ShaderStorage.cpp
+index d60050d..a54c163 100644
+--- a/GLideN64/src/Graphics/OpenGLContext/GLSL/glsl_ShaderStorage.cpp
++++ b/GLideN64/src/Graphics/OpenGLContext/GLSL/glsl_ShaderStorage.cpp
+@@ -285,8 +285,8 @@ bool ShaderStorage::_loadFromCombinerKeys(graphics::Combiners & _combiners)
+ 	if (opengl::Utils::isGLError())
+ 		return false;
+ 
+-	if (graphics::Context::ShaderProgramBinary)
+-		// Restore shaders storage
++	if (graphics::Context::ShaderProgramBinary && std::getenv("RUNOUT_PRECOMPILE"))
++		// Explicit startup generation from a fixed key list only.
+ 		return saveShadersStorage(_combiners);
+ 
+ 	displayLoadProgress(L"");
+diff --git a/GLideN64/src/Graphics/OpenGLContext/opengl_CachedFunctions.cpp b/GLideN64/src/Graphics/OpenGLContext/opengl_CachedFunctions.cpp
+index e539e90..32a4f19 100644
+--- a/GLideN64/src/Graphics/OpenGLContext/opengl_CachedFunctions.cpp
++++ b/GLideN64/src/Graphics/OpenGLContext/opengl_CachedFunctions.cpp
+@@ -114,10 +114,15 @@ void CachedBindBuffer::bind(graphics::Parameter _target, graphics::ObjectHandle
+ 
+ /*---------------CachedBindTexture-------------*/
+ 
++extern "C" bool runout_graphics;
++
+ void CachedBindTexture::bind(Parameter _tmuIndex, Parameter _target, ObjectHandle _name)
+ {
++	// The frontend restores unit zero. Keep explicit switches for every other unit.
++	const bool alreadyZero = GLuint(_tmuIndex) == 0 && m_p1 == _tmuIndex;
+ 	if (update(_tmuIndex, _name)) {
+-		glActiveTexture(GL_TEXTURE0 + GLuint(_tmuIndex));
++		if (!alreadyZero || !runout_graphics)
++			glActiveTexture(GL_TEXTURE0 + GLuint(_tmuIndex));
+ 		glBindTexture(GLenum(_target), GLuint(_name));
+ 	}
+ }
+diff --git a/GLideN64/src/GraphicsDrawer.cpp b/GLideN64/src/GraphicsDrawer.cpp
+index a2fb0af..61de544 100644
+--- a/GLideN64/src/GraphicsDrawer.cpp
++++ b/GLideN64/src/GraphicsDrawer.cpp
+@@ -623,6 +623,8 @@ GraphicsDrawer::BgDepthCopyMode GraphicsDrawer::getBgDepthCopyMode() const
+ 	return m_depthCopyMode;
+ }
+ 
++extern "C" bool runout_graphics;
++
+ void GraphicsDrawer::_updateTextures() const
+ {
+ 	//For some reason updating the texture cache on the first frame of LOZ:OOT causes a nullptr Pointer exception...
+@@ -632,7 +634,8 @@ void GraphicsDrawer::_updateTextures() const
+ 		for (u32 t = 0; t < 2; ++t) {
+ 			if (pCurrentCombiner->usesTile(t))
+ 				textureCache().update(t);
+-			else
++			else if (t == 0 || !runout_graphics || config.frameBufferEmulation.enable)
++				// A shader that does not sample tile 1 needs no placeholder bind.
+ 				textureCache().activateDummy(t);
+ 		}
+ 	}
+@@ -1614,8 +1617,28 @@ void GraphicsDrawer::clearColorBuffer(float *_pColor)
+ 		gfxContext.clearColorBuffer(0.0f, 0.0f, 0.0f, 0.0f);
+ }
+ 
++// GLideN64 flips Y and maps BACK to GL_FRONT. Cull only
++// unambiguous cases. Leave clipped, modified and thin triangles to GL.
++static inline bool runout_backface(const SPVertex &a, const SPVertex &b, const SPVertex &c)
++{
++    if ((gSP.geometryMode & G_CULL_BOTH) != G_CULL_BACK ||
++        (a.clip | b.clip | c.clip) || ((a.modify | b.modify | c.modify) & MODIFY_XY) ||
++        a.w < 1.f || b.w < 1.f || c.w < 1.f)
++        return false;
++    const float sx = gSP.viewport.vscale[0], sy = gSP.viewport.vscale[1];
++    const float ra = 1.f/a.w, rb = 1.f/b.w, rc = 1.f/c.w;
++    const float x = a.x*ra, y = a.y*ra;
++    const float bx = (b.x*rb-x)*sx, by = (b.y*rb-y)*sy;
++    const float cx = (c.x*rc-x)*sx, cy = (c.y*rc-y)*sy;
++    const float area = bx*cy - by*cx;
++    return -area > .4f*(fabsf(bx)+fabsf(by)+fabsf(cx)+fabsf(cy))+.8f;
++}
++
+ bool GraphicsDrawer::isClipped(u32 _v0, u32 _v1, u32 _v2) const
+ {
++	if (runout_graphics && !config.frameBufferEmulation.enable &&
++		runout_backface(triangles.vertices[_v0], triangles.vertices[_v1], triangles.vertices[_v2]))
++		return true;
+ 	if ((triangles.vertices[_v0].clip & triangles.vertices[_v1].clip & triangles.vertices[_v2].clip) != 0) {
+ 		m_statistics.clippedTris++;
+ 		return true;
+diff --git a/GLideN64/src/RSP.cpp b/GLideN64/src/RSP.cpp
+index a6b6078..2a1511a 100644
+--- a/GLideN64/src/RSP.cpp
++++ b/GLideN64/src/RSP.cpp
+@@ -107,11 +107,15 @@ void RSP_CheckDLCounter()
+ 	}
+ }
+ 
++extern "C" bool runout_skip_draw(void);
++
+ void RSP_ProcessDList()
+ {
+ 	RSP.LLE = false;
+ 
+-	if (ConfigOpen || dwnd().isResizeWindow()) {
++	// Use the existing completion interrupt. Keep VI swaps and audio running.
++	if (ConfigOpen || dwnd().isResizeWindow() ||
++		(!RSP.infloop && !config.frameBufferEmulation.enable && runout_skip_draw())) {
+ 		*REG.MI_INTR |= MI_INTR_DP;
+ 		CheckInterrupts();
+ 		return;
+diff --git a/Makefile b/Makefile
+index 2443f80..3b0ea97 100644
+--- a/Makefile
++++ b/Makefile
+@@ -118,10 +118,15 @@ ifneq (,$(findstring unix,$(platform)))
+          CPUFLAGS += -mcpu=cortex-a8
+       else ifneq (,$(findstring cortexa9,$(platform)))
+          CPUFLAGS += -mcpu=cortex-a9
++      else ifneq (,$(findstring cortexa53,$(platform)))
++         CPUFLAGS += -mcpu=cortex-a53 -mtune=cortex-a53
+       else
+          CPUFLAGS += -mcpu=cortex-a7
+       endif
+-      ifneq (,$(findstring neon,$(platform)))
++      ifneq (,$(findstring neon-vfpv4,$(platform)))
++          CPUFLAGS += -mfpu=neon-vfpv4
++          HAVE_NEON = 1
++      else ifneq (,$(findstring neon,$(platform)))
+           CPUFLAGS += -mfpu=neon
+           HAVE_NEON = 1
+       endif
+diff --git a/libretro/libretro.c b/libretro/libretro.c
+index 4a9f129..f007d5f 100644
+--- a/libretro/libretro.c
++++ b/libretro/libretro.c
+@@ -125,8 +125,6 @@ int d_cbutton;
+ int u_cbutton;
+ bool alternate_mapping;
+ 
+-static uint8_t* game_data = NULL;
+-static uint32_t game_size = 0;
+ 
+ static bool     emu_initialized     = false;
+ static unsigned audio_buffer_size   = 2048;
+@@ -402,7 +400,7 @@ static void n64StateCallback(void *Context, m64p_core_param param_type, int new_
+     }
+ }
+ 
+-static bool emu_step_load_data()
++static bool emu_step_load_data(const void *game_data, uint32_t game_size)
+ {
+     log_cb(RETRO_LOG_DEBUG, CORE_NAME ": [EmuThread] M64CMD_ROM_OPEN\n");
+ 
+@@ -410,29 +408,19 @@ static bool emu_step_load_data()
+     {
+         if (log_cb)
+             log_cb(RETRO_LOG_ERROR, CORE_NAME ": failed to load ROM\n");
+-        goto load_fail;
++        return false;
+     }
+ 
+-    free(game_data);
+-    game_data = NULL;
+-
+     log_cb(RETRO_LOG_DEBUG, CORE_NAME ": [EmuThread] M64CMD_ROM_GET_HEADER\n");
+ 
+     if(CoreDoCommand(M64CMD_ROM_GET_HEADER, sizeof(ROM_HEADER), &ROM_HEADER))
+     {
+         if (log_cb)
+             log_cb(RETRO_LOG_ERROR, CORE_NAME ": failed to query ROM header information\n");
+-        goto load_fail;
++        return false;
+     }
+ 
+     return true;
+-
+-load_fail:
+-    free(game_data);
+-    game_data = NULL;
+-    //stop = 1;
+-
+-    return false;
+ }
+ 
+ static void emu_step_initialize(void)
+@@ -690,6 +678,89 @@ void copy_file(char * ininame, char * fileName)
+     }
+ }
+ 
++
++/* RetroArch reports audio on the frontend thread. GLideN64 consumes the
++ * request on the emulation thread, once per graphics task, not per VI. */
++static unsigned runout_low, runout_cooldown;
++static bool runout_reporting, runout_world;
++bool runout_graphics;
++static unsigned runout_vi, last_task_vi, opening_left, recent_warning;
++
++static void runout_audio_status(bool active, unsigned occupancy, bool low)
++{
++    if (runout_world)
++        __atomic_add_fetch(&runout_vi, 1, __ATOMIC_RELAXED);
++    /* Sound arrives in bursts. Hold a warning until the next task or
++     * until the buffer recovers, whichever comes first. */
++    unsigned demand = low ? 2 : 1;
++    if (!active || occupancy >= 50)
++        demand = 0;
++    else if (!low && occupancy >= 33)
++        return;
++    __atomic_store_n(&runout_low, demand, __ATOMIC_RELAXED);
++}
++
++bool runout_skip_draw(void)
++{
++    if (!runout_reporting)
++        return false;
++    /* A long stretch of emulation with no display list marks a load.
++     * Limit assistance to the next eight seconds of simulated time. */
++    if (runout_world)
++    {
++        unsigned vi = __atomic_load_n(&runout_vi, __ATOMIC_RELAXED);
++        unsigned elapsed = vi - last_task_vi;
++        last_task_vi = vi;
++        if (elapsed >= 24)
++        {
++            opening_left = 480;
++            recent_warning = 0;
++        }
++        else
++            opening_left = elapsed < opening_left ? opening_left - elapsed : 0;
++        recent_warning = elapsed < recent_warning ? recent_warning - elapsed : 0;
++    }
++    if (runout_cooldown)
++    {
++        --runout_cooldown;
++        return false;
++    }
++    unsigned demand = __atomic_exchange_n(&runout_low, 0, __ATOMIC_RELAXED);
++    if (!demand)
++        return false;
++
++    /* Only relax the cap for repeated pressure right after a load.
++     * Always draw at least one complete picture between skips. */
++    bool assist = opening_left && recent_warning;
++    if (opening_left)
++        recent_warning = 18;
++    runout_cooldown = assist ? 1 : (demand == 2 ? 2 : 3);
++    return true;
++}
++
++static void runout_start(void)
++{
++    const char *name = getenv("RUNOUT_N64_GAME");
++    runout_graphics = name != NULL;
++    if (name && (!strcmp(name, "crusnwrld.z64") || !strcmp(name, "crusnext.z64")))
++    {
++        struct retro_audio_buffer_status_callback cb = { runout_audio_status };
++        runout_world = !strcmp(name, "crusnwrld.z64");
++        runout_vi = last_task_vi = opening_left = recent_warning = 0;
++        runout_cooldown = 60;
++        runout_low = 0;
++        runout_reporting = environ_cb(RETRO_ENVIRONMENT_SET_AUDIO_BUFFER_STATUS_CALLBACK, &cb);
++    }
++}
++
++static void runout_stop(void)
++{
++    if (runout_reporting)
++        environ_cb(RETRO_ENVIRONMENT_SET_AUDIO_BUFFER_STATUS_CALLBACK, NULL);
++    runout_reporting = runout_world = false;
++    runout_graphics = false;
++}
++
+ void retro_init(void)
+ {
+     char* sys_pathname;
+@@ -746,6 +817,7 @@ void retro_deinit(void)
+        }
+     }
+ 
++    runout_stop();
+     CoreShutdown();
+     deinit_audio_libretro();
+ 
+@@ -1982,12 +2054,23 @@ bool retro_load_game(const struct retro_game_info *game)
+     }
+ #endif
+ 
+-    game_data = malloc(game->size);
+-    memcpy(game_data, game->data, game->size);
+-    game_size = game->size;
+-
+-    if (!emu_step_load_data())
++    /* ROM_OPEN copies the input synchronously into core-owned memory.
++     * Configured games can borrow the frontend buffer until that call returns. */
++    void *copy = NULL;
++    if (!game->data || !game->size || game->size > UINT32_MAX)
++        return false;
++    if (!getenv("RUNOUT_N64_GAME"))
++    {
++        copy = malloc(game->size);
++        if (!copy)
++            return false;
++        memcpy(copy, game->data, game->size);
++    }
++    bool loaded = emu_step_load_data(copy ? copy : game->data, (uint32_t)game->size);
++    free(copy);
++    if (!loaded)
+         return false;
++    runout_start();
+ 
+     if(current_rdp_type == RDP_PLUGIN_GLIDEN64 || current_rdp_type == RDP_PLUGIN_PARALLEL)
+     {
+@@ -2033,6 +2116,7 @@ void retro_unload_game(void)
+        CoreDoCommand(M64CMD_ROM_CLOSE, 0, NULL);
+     }
+ 
++    runout_stop();
+     cleanup_global_paths();
+     
+     emu_initialized = false;
+diff --git a/libretro/libretro_core_options.h b/libretro/libretro_core_options.h
+index fb39aa9..de226a9 100644
+--- a/libretro/libretro_core_options.h
++++ b/libretro/libretro_core_options.h
+@@ -527,6 +527,8 @@ struct retro_core_option_v2_definition option_defs_us[] = {
+         },
+         "False"
+     },
++#endif
++#if !defined(VC) && (!defined(HAVE_OPENGLES) || defined(HAVE_OPENGLES3))
+     {
+         CORE_NAME "-EnableShadersStorage",
+         "Cache GPU Shaders",
+diff --git a/mupen64plus-core/src/api/frontend.c b/mupen64plus-core/src/api/frontend.c
+index d402dd2..d8132d0 100644
+--- a/mupen64plus-core/src/api/frontend.c
++++ b/mupen64plus-core/src/api/frontend.c
+@@ -76,8 +76,13 @@ EXPORT m64p_error CALL CoreStartup(int APIVersion, const char *ConfigPath, const
+         return M64ERR_INCOMPATIBLE;
+     }
+ 
+-    /* Initialize the main device structure to all zeros */
+-    memset(&g_dev, 0, sizeof(struct device));
++    /* g_dev lives in zero-filled BSS. On the first configured launch, leave
++     * the unused dynarec and interpreter pages untouched. A second startup
++     * in this process must clear any state from the previous game. */
++    static int device_used = 0;
++    if (device_used || !getenv("RUNOUT_N64_GAME"))
++        memset(&g_dev, 0, sizeof(g_dev));
++    device_used = 1;
+ 
+     /* allocate base memory */
+     g_mem_base = init_mem_base();
+diff --git a/mupen64plus-core/src/device/r4300/new_dynarec/arm/arm_cpu_features.c b/mupen64plus-core/src/device/r4300/new_dynarec/arm/arm_cpu_features.c
+index a3915a7..d6bd9df 100644
+--- a/mupen64plus-core/src/device/r4300/new_dynarec/arm/arm_cpu_features.c
++++ b/mupen64plus-core/src/device/r4300/new_dynarec/arm/arm_cpu_features.c
+@@ -119,6 +119,23 @@ void detect_arm_cpu_features(void)
+     // Qualcomm Krait supports IDIVa but it doesn't report it. Check for krait.
+     if (get_arm_cpu_implementer() == 0x51 && get_arm_cpu_part() == 0x6F)
+         arm_cpu_features.IDIVa = arm_cpu_features.IDIVt = 1;
++
++    // 64-bit ARMv8 kernels running 32-bit armhf userspace report AArch64
++    // feature names ("fp", "asimd") in /proc/cpuinfo instead of ARMv7 names.
++    if (!arm_cpu_features.NEON && check_arm_cpu_feature("asimd"))
++    {
++        arm_cpu_features.Half     = 1;
++        arm_cpu_features.Thumb    = 1;
++        arm_cpu_features.FastMult = 1;
++        arm_cpu_features.VFP      = 1;
++        arm_cpu_features.EDSP     = 1;
++        arm_cpu_features.NEON     = 1;
++        arm_cpu_features.VFPv3    = 1;
++        arm_cpu_features.TLS      = 1;
++        arm_cpu_features.VFPv4    = 1;
++        arm_cpu_features.IDIVa    = 1;
++        arm_cpu_features.IDIVt    = 1;
++    }
+ }
+ 
+ void print_arm_cpu_features(void)
+diff --git a/mupen64plus-core/src/device/r4300/new_dynarec/arm/assem_arm.c b/mupen64plus-core/src/device/r4300/new_dynarec/arm/assem_arm.c
+index 8acef67..6425e3f 100644
+--- a/mupen64plus-core/src/device/r4300/new_dynarec/arm/assem_arm.c
++++ b/mupen64plus-core/src/device/r4300/new_dynarec/arm/assem_arm.c
+@@ -4015,6 +4015,8 @@ static void arch_init(void) {
+     ptr++;
+     ptr2++;
+   }
++  cache_flush((char *)base_addr+(1<<TARGET_SIZE_2)-JUMP_TABLE_SIZE,
++              (char *)base_addr+(1<<TARGET_SIZE_2));
+ 
+   // Jumping thru the trampolines created above slows things down by about 1%.
+   // If part of the cache is beyond the 32M limit, avoid using this area

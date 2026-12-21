@@ -22,6 +22,10 @@
 !/sources/fbneo.tar.gz
 !/sources/mame2003.tar.gz
 !/sources/flycast.tar.gz
+!/sources/mupen64plus_next.tar.gz
+!/runtime/flycast-lite/shader-pool/program-4[0-2].bin
+!/runtime/system/Mupen64plus/shaders/GLideN64.*.GLES.keys
+!/runtime/system/Mupen64plus/shaders/GLideN64.*.GLES.shaders
 !/sources/SHA256SUMS
 !/build-flycast.sh
 !/GAMES/games.json

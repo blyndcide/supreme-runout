@@ -4,6 +4,7 @@ R=${TEST_ROOT:-/run}
 core=$1; mode=$2; rom=$M/roms/$3
 if [ -z "$TEST_ROOT" ]; then sync; echo 3 > /proc/sys/vm/drop_caches 2>/dev/null; fi
 set -- --config "$M/retroarch.cfg"
+unset RUNOUT_N64_GAME RUNOUT_VERIFY_CACHE RUNOUT_PRECOMPILE NAOMI_BOOT_CACHE NAOMI_COLD_CACHE FLYCAST_PROFILE_DIR
 if [ "$core" = retroarch ]; then "$M/retroarch" "$@"; exit 0; fi
 case $core in
  flycast-lite|ppsspp|fbneo|mame2003|pcsx_rearmed|mupen64plus_next) ;;
@@ -26,7 +27,15 @@ if [ "$w" != 0 ]; then
  { if [ -n "$extra" ]; then cat "$extra"; fi; printf '\nvideo_fullscreen_x = "%s"\nvideo_fullscreen_y = "%s"\nconfig_save_on_exit = "false"\n' "$w" "$h"; } > "$R/openroad.cfg"
  extra=$R/openroad.cfg
 fi
-unset RUNOUT_VERIFY_CACHE NAOMI_BOOT_CACHE NAOMI_COLD_CACHE FLYCAST_PROFILE_DIR
+# Only create missing fixed binaries during startup. Gameplay never extends a preset.
+if [ "$core" = mupen64plus_next ]; then
+  case "${rom##*/}" in
+    crusnwrld.z64|crusnext.z64|mk64.z64)
+      export RUNOUT_N64_GAME="${rom##*/}" ;;
+    calspeed.z64|diddyracing.z64|fzerox.z64|rr64.z64)
+      export RUNOUT_N64_GAME="${rom##*/}" RUNOUT_PRECOMPILE=1 ;;
+  esac
+fi
 if [ "$core" = flycast-lite ]; then
   export FLYCAST_PROFILE_DIR="$L/shader-pool"
   if [ "$rom" = "$M/roms/dreamcast/Crazy Taxi (NAOMI)/crzytaxi.zip" ]; then
@@ -42,6 +51,13 @@ if [ "$core" = flycast-lite ]; then
       } > "$cfg"; then extra=$cfg; fi
   fi
 fi
+case "${RUNOUT_N64_GAME:-}" in
+  crusnwrld.z64|crusnext.z64)
+    if {
+      if [ -n "$extra" ]; then cat "$extra"; fi
+      printf '\naudio_latency = "96"\nconfig_save_on_exit = "false"\n'
+    } > "$R/cruisn-audio.cfg"; then extra=$R/cruisn-audio.cfg; fi ;;
+esac
 [ -z "$extra" ] || set -- "$@" --appendconfig "$extra"
 "$M/retroarch" "$@" -L "$file" "$rom"
 echo "Game exit: $?" >&2
