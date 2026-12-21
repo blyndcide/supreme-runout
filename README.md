@@ -4,7 +4,7 @@ Play arcade and console racing games on the **Arcade1Up OutRun Supreme** with th
 
 ## Quick start
 
-1. **[Download the SD card image](https://github.com/blyndcide/supreme-runout/releases/download/v1.07/supreme-runout.img.zip)** or [build it yourself](BUILD.md). **Flashing erases the card.** Back up anything you want to keep. Extract the ZIP, then flash `supreme-runout.img` to a 2 GB to 512 GB card with [balenaEtcher](https://etcher.balena.io/) or [Win32 Disk Imager](https://sourceforge.net/projects/win32diskimager/). Verify the write. If Windows asks to format `SYSTEM`, **cancel**.
+1. **[Download the SD card image](https://github.com/blyndcide/supreme-runout/releases/download/v1.07/supreme-runout.img.zip)** or [build it yourself](BUILD.md). **Flashing erases the card.** Back up anything you want to keep. Extract the ZIP, then flash `supreme-runout.img` to a 2 GB to 512 GB card with [balenaEtcher](https://etcher.balena.io/). Verify the write. If Windows asks to format `SYSTEM`, **cancel**.
 2. **Let the cabinet expand the card.** `GAMES` starts with about 510 MiB free. You can add games that fit now. Safely eject the card, insert it with the cabinet off and power on. The cabinet expands `GAMES` to use the remaining space and keeps any games you added. Leave it on until setup finishes. Restart only if prompted.
 3. **Add your games.** Once the selector appears, power off before moving the card back to your computer. Open `GAMES` and put each ROM in its matching folder. The game folders are already there.
 4. **Play.** Safely eject the card and insert it with the cabinet powered off. Power on, turn the wheel to browse and press **Start** or step on the gas.
@@ -33,7 +33,7 @@ You can add these files at any time. On every startup, the cabinet copies missin
 | `GAMES/bios/scph5501.bin` | US PlayStation BIOS (NTSC-U). |
 | `GAMES/bios/scph5502.bin` | European PlayStation BIOS (PAL). |
 | `GAMES/bios/naomi.zip` | Required for Crazy Taxi (NAOMI). |
-| `GAMES/bios/dc_boot.bin` | Optional Dreamcast BIOS. Flycast Lite uses its built-in ReIOS replacement if this file is missing. |
+| `GAMES/bios/dc_boot.bin` | **Required for Sonic R.** Optional for most other Dreamcast games, but recommended for best compatibility. Without this file, Flycast Lite uses its built-in ReIOS replacement. |
 
 ## Controls
 
