@@ -1,6 +1,8 @@
 # Supreme Runout
 
-Play arcade and console racing games on the **Arcade1Up OutRun Supreme** with the original wheel, pedals and shifter. No board replacement or firmware flashing is needed. Some custom game control configuration is included. Bring your own ROMs and BIOS files.
+Play arcade and console racing games on the **Arcade1Up OutRun Supreme** with the original hardware. No board replacement or firmware flashing is needed. Some games include control presets. Bring your own ROMs and BIOS files.
+
+[Quick start](#quick-start) · [RetroArch controls](#to-customise-a-games-controls) · [Changelog](CHANGELOG.md)
 
 ## Quick start
 
@@ -22,8 +24,6 @@ GAMES/
 
 The menu finds games automatically. The folder name is the display title. Cover art is optional: use `cover.jpg`, `cover.jpeg` or `cover.png`.
 
-[Changelog](CHANGELOG.md)
-
 ## BIOS files
 
 You can add these files at any time. On every startup, the cabinet copies missing files from `GAMES` without overwriting existing settings.
@@ -35,40 +35,34 @@ You can add these files at any time. On every startup, the cabinet copies missin
 | `GAMES/bios/naomi.zip` | Required for Crazy Taxi (NAOMI). |
 | `GAMES/bios/dc_boot.bin` | **Required for Sonic R.** Optional for most other Dreamcast games, but recommended for best compatibility. Without this file, Flycast Lite uses its built-in ReIOS replacement. |
 
-## Controls
+## To customise a games controls
 
-| Action | Control |
-| --- | --- |
-| Quit to game selector | Hold yellow and tap left orange twice within 3 seconds |
-| Open RetroArch Quick Menu | During a game, hold yellow and press Start |
-| Play factory games | Select **Return to OutRun Supreme** or power off and remove the card |
+1. During a game, hold **Yellow Music** and press **Start** to open the **Quick Menu**.
+2. Choose **Controls → Port 1 Controls** and change the assignments.
+3. Press **left orange** to go back to the **Quick Menu**, then choose **Resume**.
+4. To exit the game and save your controls automatically, hold **Yellow Music** and tap **left orange** twice within 3 seconds.
+
+| Files to share | Folder on the SD card | Example inside that folder |
+| --- | --- | --- |
+| Controls | `GAMES/ControlRemaps/` | `FlycastLite/sonicr.rmp` |
+| Overrides, if present | `GAMES/GameOverrides/` | `FlycastLite/sonicr.cfg` |
+
+## Cabinet controls
+
+To play the factory games, select **Return to OutRun Supreme** or power off and remove the card.
 
 On supported two-speed arcade games, push up for low and pull down for high. In Crazy Taxi, push up for Drive and down for Reverse. For NAOMI Test, hold both orange buttons and Start for two seconds. For Service, hold both orange buttons and the brake.
 
-To remap a game, open **Quick Menu → Controls → Port 1 Controls**. Exiting normally saves your changes for that game automatically, even for games you add yourself. To save immediately, choose **Controls → Manage Remap Files → Save Game Remap File**.
-
-New games start with the emulator's preset if available. Games with the same filename stem and emulator share a remap, even in different folders. Names matching the emulator or containing `~` use a `games` subfolder to protect the preset.
-
-### Back up or share controls
-
-Exit the game normally and wait for the selector before switching off. In Windows, open `ControlRemaps` on **GAMES**. Copy the `.rmp` file from the emulator's folder to share it. The recipient should back up any existing file and put the new one in the same folder. The filename before `.rmp` must match the game's filename without its extension. Files named after an emulator change its defaults, not just one game.
-
-For example, `dreamcast/Sonic R/sonicr.cdi` uses `ControlRemaps/FlycastLite/sonicr.rmp`. The preset maps gas to accelerate, the red shifter button to jump, and brake to both Dreamcast triggers. The normal Brake Pedal entry is unassigned by design: `GameOverrides/FlycastLite/sonicr.cfg` sends the pedal to both shoulder inputs. Share both files together. The game is not included.
-
-For settings such as steering response, use **Quick Menu → Overrides → Save Game Overrides** after adjusting the setting. Unlike remaps, overrides require a manual save. The `.cfg` goes in `GameOverrides/<emulator>/` on GAMES. Removing it also removes any custom settings shipped for that title. Only use settings files you trust.
-
-Back up `ControlRemaps` and `GameOverrides` before reflashing. On 1.05 and earlier, copy the contents of `SYSTEM/remaps` using Linux first. Restore just the mappings you want to keep so you don't replace newer defaults. Safely eject the card when finished.
-
 ## Game folders
 
-| Folder | System | Emulator |
+| ROM folder | System | Emulator folder in `ControlRemaps` and `GameOverrides` |
 | --- | --- | --- |
-| `dreamcast` | Dreamcast and Crazy Taxi (NAOMI) | Flycast Lite |
-| `n64` | Nintendo 64 | Mupen64Plus-Next |
-| `ps1` | PlayStation | PCSX-ReARMed |
-| `psp` | PSP | PPSSPP |
-| `mame2003` | Arcade | MAME 2003 |
-| `fbneo` | Arcade | FinalBurn Neo |
+| `dreamcast` | Dreamcast and Crazy Taxi (NAOMI) | `FlycastLite` |
+| `n64` | Nintendo 64 | `Mupen64Plus-Next` |
+| `ps1` | PlayStation | `PCSX-ReARMed` |
+| `psp` | PSP | `PPSSPP` |
+| `mame2003` | Arcade | `MAME 2003 (0.78)` |
+| `fbneo` | Arcade | `FinalBurn Neo` |
 
 ### Menu order and ROM selection
 
