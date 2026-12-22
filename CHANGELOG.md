@@ -1,5 +1,9 @@
 # Supreme Runout changelog
 
+## Unreleased
+
+- In Crazy Taxi’s NAOMI System Menu, you can now keep both orange buttons held and tap the brake once per menu item. Release the buttons and press Start to select.
+
 ## 1.08
 
 - The red shifter button now cycles through pause menu choices in Crazy Taxi on Dreamcast.

@@ -358,7 +358,7 @@ index 685a469..62514f7 100644
  		WARN_LOG(GDROM, "WARNING: chd: Total frames is wrong: %u frames in %zu tracks", total_frames, tracks.size());
  
 diff --git a/core/libretro/libretro.cpp b/core/libretro/libretro.cpp
-index ff18133..42f6b87 100644
+index ff18133..96ca3f6 100644
 --- a/core/libretro/libretro.cpp
 +++ b/core/libretro/libretro.cpp
 @@ -1,3 +1,5 @@
@@ -385,7 +385,7 @@ index ff18133..42f6b87 100644
  #endif
  #if !defined(TARGET_NO_THREADS)
     if (!settings.rend.ThreadedRendering)
-@@ -1229,6 +1234,40 @@ void retro_run (void)
+@@ -1229,6 +1234,41 @@ void retro_run (void)
  	   is_dupe = true;
  }
  
@@ -411,13 +411,14 @@ index ff18133..42f6b87 100644
 +         mode = test ? Test : Service;
 +         since = cabinetMicros();
 +      }
-+      if ((mode == Test && !test) || (mode == Service && !service))
++      // Each brake tap is a separate Service press while both oranges stay down.
++      // Losing an orange or switching chords still requires a clean release.
++      if ((mode == Test && !test) || (mode == Service && (!oranges || test)))
 +         mode = Releasing;
-+      // Don't send a coin or Start on release. Require a fresh chord each time.
 +      if (!(pad & (left | right | start))) mode = Idle;
 +      pad &= ~(left | right | start | brake);
 +      if (mode == Test && cabinetMicros() - since >= 2000000) return NAOMI_TEST_KEY;
-+      if (mode == Service) return NAOMI_SERVICE_KEY;
++      if (mode == Service && service) return NAOMI_SERVICE_KEY;
 +      return 0;
 +   }
 +};
@@ -426,7 +427,7 @@ index ff18133..42f6b87 100644
  void retro_reset (void)
  {
  #if !defined(TARGET_NO_THREADS)
-@@ -1247,6 +1286,7 @@ void retro_reset (void)
+@@ -1247,6 +1287,7 @@ void retro_reset (void)
  
     settings.dreamcast.cable = 3;
     update_variables(false);
@@ -434,7 +435,7 @@ index ff18133..42f6b87 100644
     dc_reset(true);
  
  #if !defined(TARGET_NO_THREADS)
-@@ -1828,6 +1868,8 @@ static bool set_opengl_hw_render(u32 preferred)
+@@ -1828,6 +1869,8 @@ static bool set_opengl_hw_render(u32 preferred)
  // Loading/unloading games
  bool retro_load_game(const struct retro_game_info *game)
  {
@@ -443,7 +444,7 @@ index ff18133..42f6b87 100644
     const char *dir = NULL;
     const char *vmu_dir = NULL;
  #ifdef _WIN32
-@@ -2023,6 +2065,7 @@ bool retro_load_game(const struct retro_game_info *game)
+@@ -2023,6 +2066,7 @@ bool retro_load_game(const struct retro_game_info *game)
        snprintf(nvmem_file2, sizeof(nvmem_file2), "%s%s.nvmem2", save_dir, g_base_name);
     }
  
@@ -451,7 +452,7 @@ index ff18133..42f6b87 100644
     dc_prepare_system();
  
     if (dc_init())
-@@ -2249,7 +2292,7 @@ const char* retro_get_system_directory(void)
+@@ -2249,7 +2293,7 @@ const char* retro_get_system_directory(void)
  
  void retro_get_system_info(struct retro_system_info *info)
  {
@@ -460,7 +461,7 @@ index ff18133..42f6b87 100644
  #ifndef GIT_VERSION
  #define GIT_VERSION ""
  #endif
-@@ -2677,16 +2720,20 @@ static void UpdateInputStateNaomi(u32 port)
+@@ -2677,16 +2721,20 @@ static void UpdateInputStateNaomi(u32 port)
                   ret |= (1 << id);
          }
  

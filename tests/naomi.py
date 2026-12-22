@@ -2,8 +2,10 @@
 import json
 import os
 from pathlib import Path
+import shlex
 import shutil
 import subprocess as sp
+import tarfile
 import tempfile
 
 name = 'Crazy Taxi (NAOMI)'
@@ -47,3 +49,61 @@ with tempfile.TemporaryDirectory() as tmp:
 cache = Path('runtime/flycast-lite/shader-pool')
 assert set(cache.iterdir()) == {cache / f'program-{i}.bin' for i in range(43)}
 print('PASS NAOMI import, shared shader pool, launch and cache isolation')
+
+# Exercise the actual cabinet button handler without needing the BIOS or ROM.
+with tempfile.TemporaryDirectory() as tmp:
+    with tarfile.open('sources/flycast.tar.gz') as archive:
+        def read(name):
+            return archive.extractfile('flycast/core/' + name).read()
+        Path(tmp, 'libretro.h').write_bytes(read('libretro-common/include/libretro.h'))
+        maple = read('hw/maple/maple_devs.h').decode()
+        core = read('libretro/libretro.cpp').decode()
+    keys = maple[maple.index('enum NAOMI_KEYS'):maple.index('enum AWAVE_KEYS')]
+    handler = core[core.index('struct CabinetTestKeys'):core.index('static CabinetTestKeys cabinetKeys')]
+    test = r'''
+#include "libretro.h"
+#include <cassert>
+#include <initializer_list>
+using u32 = uint32_t;
+static long long now;
+static long long cabinetMicros() { return now; }
+''' + keys + handler + r'''
+int main() {
+    const int right = 1 << RETRO_DEVICE_ID_JOYPAD_B;
+    const int brake = 1 << RETRO_DEVICE_ID_JOYPAD_L2;
+    const int start = 1 << RETRO_DEVICE_ID_JOYPAD_START;
+    for (int left : {1 << RETRO_DEVICE_ID_JOYPAD_SELECT, 1 << RETRO_DEVICE_ID_JOYPAD_A}) {
+        CabinetTestKeys keys;
+        auto check = [&](int16_t pad, u32 special, int remaining = 0) {
+            assert(keys.poll(pad) == special);
+            assert(pad == remaining);
+        };
+        const int both = left | right;
+        check(start, 0, start);
+        check(0, 0);
+        check(brake, 0, brake);
+        check(left, 0, left);
+        for (int i = 0; i < 3; ++i) {
+            check(both | brake, NAOMI_SERVICE_KEY);
+            check(both, 0);
+        }
+        check(left, 0);  // Releasing one orange must not insert a coin.
+        check(0, 0);
+        check(start, 0, start);
+        check(0, 0);
+        check(both | start, 0);
+        now += 1999999;
+        check(both | start, 0);
+        ++now;
+        check(both | start, NAOMI_TEST_KEY);
+        check(both | brake, 0);  // Do not jump straight from Test to Service.
+        check(0, 0);
+        check(both | brake, NAOMI_SERVICE_KEY);
+        check(0, 0);
+    }
+}
+'''
+    sp.run([*shlex.split(os.environ.get('CXX', 'c++')), '-std=c++11', '-x', 'c++',
+            '-', '-o', 'buttons'], cwd=tmp, input=test, text=True, check=True)
+    sp.run(['./buttons'], cwd=tmp, check=True)
+print('PASS NAOMI repeated Service presses, Test timing and normal inputs')
