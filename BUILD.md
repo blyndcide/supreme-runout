@@ -1,8 +1,22 @@
 # Building Supreme Runout
 
+## Cabinet storage policy
+
+**Supreme Runout must leave no persistent changes on the cabinet.** Keep all persistent data on the SD card under `/mnt`. Use RAM for temporary files. Never modify firmware, boot configuration, internal partitions, stock settings, scores or games. This applies to setup, normal play, diagnostics and recovery. Reject changes that trade this rule for performance.
+
+Before writing anything, the startup script verifies that Linux identifies the device as SD and that its fifth partition is the only mount at or below `/mnt`. First boot also checks the device numbers, layout and expansion marker. If identification fails, stop without attempting repairs.
+
+The only permitted change to an internal mount is temporarily unmounting the idle stock settings volume at `/game/docs` to free RAM. Leave it alone on an unfamiliar layout. Only restore a volume we unmounted, verify the restored mount before starting stock software, and never format it or change its contents. A cold boot recreates the stock mounts independently of the card.
+
+Run `make test` and review persistent write destinations before shipping any storage or launcher change. Test mount failures using fixtures, never by damaging a cabinet's storage.
+
 ## Cabinet memory and shaders
 
-The boot script configures 256 MiB logical LZ4 zRAM with swappiness 100 and temporarily unmounts the stock `/game/docs` volume only on a matching mount layout. It checks that the settings volume has been restored before launching stock. The root filesystem stays mounted.
+The cabinet runs `sdcard_update.sh` directly. Its `#!/bin/busybox ash` line selects the cabinet's existing BusyBox shell for the startup script and menu loop. The stock `/game/start.sh` has no interpreter line, so the handoff explicitly uses the original `/bin/sh`. Both interpreters come from the stock firmware.
+
+Set `TEST_CABINET_SHELL` to a command such as `/bin/busybox ash` to run the storage, setup notice and menu loop tests with ash. The default host test shell is `/bin/sh`.
+
+The boot script configures 256 MiB logical LZ4 zRAM with swappiness 100. The root filesystem stays mounted.
 
 Flycast Lite preloads the same 43 shaders for every Dreamcast and NAOMI game. All 43 were compiled and verified on the cabinet’s Mali-G31. Each entry in `runout::pool` in `core/rend/gles/shader_profile.h` matches the corresponding `program-0.bin` through `program-42.bin` in `runtime/flycast-lite/shader-pool/`. Keep this order stable. Slots 40–42 cover effects used by Sonic R and F355.
 
@@ -61,7 +75,17 @@ Run `make test` on Linux with GNU Make, a C++17 compiler, Python 3, curl and sha
 
 Use an ARM hard-float toolchain (tested with GCC 8.3), SDL2, SDL2_image, SDL2_ttf and ALSA. Set `BOARD_SYSROOT` to the target development tree and `LIBROOT` to the matching runtime root if separate. Both use `usr/` beneath the root. Set `CROSS_COMPILE` to the compiler prefix including the trailing hyphen.
 
-`make cabinet` builds `build/menu`, `build/volkeys` and `build/first-boot`. Review and copy them to `runtime/sdl/menu`, `runtime/volkeys` and `runtime/first-boot` before updating the manifest. Supply a licensed TrueType font as `runtime/sdl/menu.ttf` (tested with DejaVu Sans Condensed).
+`make cabinet` builds `build/menu`, `build/demo`, `build/volkeys` and `build/first-boot`. Review and copy them to `runtime/sdl/menu`, `runtime/sdl/demo`, `runtime/volkeys` and `runtime/first-boot` before updating the manifest. Supply a licensed TrueType font as `runtime/sdl/menu.ttf` (tested with DejaVu Sans Condensed).
+
+### Attract mode
+
+The boot script sources `sdl/frontend.sh` in its own shell so it can restore the stock system after the selector returns. The selector writes a launch request to `/run/openroad-launch` and exits with code 11. The shell reads the four pipe-separated fields as data. The catalog excludes pipes and newlines from filenames. The launcher uses `exec` to replace itself with RetroArch. Manual launches run without the attract mode helper.
+
+The presence of `/mnt/demo-enabled` on SYSTEM enables automatic launches. Only the selector toggle writes this setting. After 60 idle seconds the selector chooses a game with a ROM, avoiding the last game when possible. For an automatic launch the boot shell starts the game and a separate `sdl/demo` input watcher. The watcher exits on input or controller loss, leaving the shell waiting only for the game. Returning to the menu starts a fresh idle minute.
+
+For the first two seconds after an automatic launch, the watcher learns the shifter's resting position. This allows for delayed position reports during loading. Steering, pedals and buttons can take over immediately.
+
+If the watcher times out after 600 seconds it returns 11. The shell sends one SIGTERM to the game and waits for normal shutdown. Only a clean timed exit starts the next selection immediately. Install `sdcard_update.sh`, `menu`, `demo`, `frontend.sh` and `run.sh` together.
 
 ## Emulator sources and patches
 

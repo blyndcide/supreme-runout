@@ -23,11 +23,13 @@ build/first-boot: src/first-boot.c src/expand.c src/expand.h Makefile
 test: build/selector
 	python3 tests/catalog.py
 	python3 tests/launch.py
+	python3 tests/demo.py
 	python3 tests/copier.py
 	python3 tests/naomi.py
 	python3 tests/shaders.py
 	python3 tests/arcade.py
 	python3 tests/notice.py
+	python3 tests/storage.py
 	bash -n sources/build-core.sh
 	@for f in SYSTEM/sdcard_update.sh SYSTEM/sdl/*.sh; do sh -n "$$f" || exit 1; done
 	bash -n build-flycast.sh
@@ -41,7 +43,12 @@ build/json.hpp:
 build/selector: src/catalog.hpp build/json.hpp
 	$(CXX) -std=c++17 -O2 -Ibuild -DLIST_ONLY -x c++ $< -o $@
 
-cabinet: build/json.hpp build/first-boot
+build/demo: src/demo.c Makefile
+	mkdir -p build
+	$(CROSS_COMPILE)gcc -Wall -Wextra $(ARM) $< -o $@
+	$(CROSS_COMPILE)strip $@
+
+cabinet: build/json.hpp build/first-boot build/demo
 	test -n "$(BOARD_SYSROOT)"
 	$(CROSS_COMPILE)g++ -Wno-psabi -std=c++17 $(ARM) -Ibuild -static-libstdc++ -static-libgcc src/menu.cpp $(LINK) -lSDL2 -lSDL2_image -lSDL2_ttf -o build/menu
 	$(CROSS_COMPILE)gcc $(ARM) src/volkeys.c $(LINK) -lasound -o build/volkeys

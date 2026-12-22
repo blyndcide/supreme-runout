@@ -40,6 +40,11 @@ assert {'input_player1_l_axis = "+2"', 'input_player1_r_axis = "+2"'} <= set(ove
 assert all(f.stem == f.parent.name for f in config.glob('*/*.cfg'))
 for key in ('log_to_file', 'log_verbosity'):
     assert [line for line in settings if line.startswith(key + ' =')] == [key + ' = "false"']
+for file in ('SYSTEM/sdcard_update.sh', 'SYSTEM/sdl/frontend.sh', 'runtime/sdl/demo', 'runtime/sdl/menu', 'runtime/volkeys'):
+    data = Path(file).read_bytes()
+    for marker in (b'attract-test.log', b'enable-debug', b'retroarch.log', b'Game exit:', b'watcher ready',
+                   b'watcher stopped:', b'elapsed_ms=', b'volkeys: watching', b'Post-run CPU'):
+        assert marker not in data, (file, marker)
 for name, folder, notice in [('fbneo', 'cores', 'src/license.txt'),
                              ('mame2003', 'cores', 'LICENSE.md'),
                              ('mupen64plus_next', 'cores', 'LICENSE'),

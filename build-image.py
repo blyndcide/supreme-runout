@@ -54,7 +54,7 @@ def populate(root):
                 raise ValueError('Runtime mismatch: ' + name)
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_bytes(data)
-            path.chmod(0o755 if name.endswith('.sh') or name in ('retroarch', 'sdl/menu', 'volkeys', 'first-boot') else 0o644)
+            path.chmod(0o755 if name.endswith('.sh') or name in ('retroarch', 'sdl/menu', 'sdl/demo', 'volkeys', 'first-boot') else 0o644)
     if expected:
         raise ValueError('Missing runtime files: ' + str(expected))
     for name in ('roms flycast-lite/system/dc flycast-lite/saves flycast-lite/states '

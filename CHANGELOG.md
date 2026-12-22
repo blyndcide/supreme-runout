@@ -1,7 +1,11 @@
 # Supreme Runout changelog
 
-## Unreleased
+## 1.09
 
+- Added attract mode. Press the yellow Music button on the selector to toggle it. After one idle minute, a random game starts and switches every ten minutes until someone takes over. The card remembers your choice.
+- Reduced memory use during play by switching the startup script to BusyBox ash and removing two extra shells. The attract mode watcher exits as soon as a player takes over.
+- Removed launcher diagnostics and file logging.
+- Added an SD card check before startup writes and tests for restoring the cabinet’s stock settings volume.
 - In Crazy Taxi’s NAOMI System Menu, you can now keep both orange buttons held and tap the brake once per menu item. Release the buttons and press Start to select.
 
 ## 1.08

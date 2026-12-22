@@ -101,7 +101,10 @@ def verify(image):
             assert 'Inode:' not in out('debugfs', '-R', 'stat /' + name, block)
     assert 'Inode:' not in out('debugfs', '-R', 'stat /remaps', block)
     assert 'Inode:' not in out('debugfs', '-R', 'stat /cores/flycast_libretro.so', block)
-    for file in ('sdcard_update.sh', 'sdl/menu', 'retroarch', 'volkeys', 'sdl/frontend.sh', 'sdl/run.sh'):
+    assert 'Inode:' not in out('debugfs', '-R', 'stat /demo-enabled', block)
+    for script in ('sdcard_update.sh', 'sdl/frontend.sh', 'sdl/run.sh', 'sdl/bios.sh'):
+        assert out('debugfs', '-R', 'cat /' + script, block) == out('git', 'show', ':SYSTEM/' + script), script
+    for file in ('sdcard_update.sh', 'sdl/menu', 'sdl/demo', 'retroarch', 'volkeys', 'sdl/frontend.sh', 'sdl/run.sh'):
         stat = out('debugfs', '-R', 'stat /' + file, block)
         assert '0755' in stat and stat.split('User:')[1].split()[0] == '0', (file, stat)
     for file in ['sdcard_update', 'sdl/menu.ttf', 'roms', 'flycast-lite/flycast_libretro.so',

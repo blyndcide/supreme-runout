@@ -10,6 +10,9 @@
 !/build-image.py
 !/runtime.sha256
 !/src/menu.cpp
+!/src/demo.c
+!/src/demo.hpp
+!/runtime/sdl/demo
 !/src/catalog.hpp
 !/src/volkeys.c
 !/src/first-boot.c

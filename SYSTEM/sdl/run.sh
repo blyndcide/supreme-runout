@@ -5,7 +5,7 @@ core=$1; mode=$2; rom=$M/roms/$3
 if [ -z "$TEST_ROOT" ]; then sync; echo 3 > /proc/sys/vm/drop_caches 2>/dev/null; fi
 set -- --config "$M/retroarch.cfg"
 unset RUNOUT_N64_GAME RUNOUT_VERIFY_CACHE RUNOUT_PRECOMPILE NAOMI_BOOT_CACHE NAOMI_COLD_CACHE FLYCAST_PROFILE_DIR
-if [ "$core" = retroarch ]; then "$M/retroarch" "$@"; exit 0; fi
+if [ "$core" = retroarch ]; then exec "$M/retroarch" "$@"; fi
 case $core in
  flycast-lite|ppsspp|fbneo|mame2003|pcsx_rearmed|mupen64plus_next) ;;
  *) exit 2 ;;
@@ -59,6 +59,4 @@ case "${RUNOUT_N64_GAME:-}" in
     } > "$R/cruisn-audio.cfg"; then extra=$R/cruisn-audio.cfg; fi ;;
 esac
 [ -z "$extra" ] || set -- "$@" --appendconfig "$extra"
-"$M/retroarch" "$@" -L "$file" "$rom"
-echo "Game exit: $?" >&2
-exit 0
+exec "$M/retroarch" "$@" -L "$file" "$rom"

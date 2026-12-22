@@ -66,8 +66,6 @@ static int adjust_lineout(int delta, int set_val, int toggle_mute) {
         // Ensure Allwinner 'digital volume' (attenuation register: 0 = 0dB max, 63 = mute) stays at 0
         if (strcmp(name, "digital volume") == 0 && set_val >= 0) {
             snd_mixer_selem_set_playback_volume_all(elem, 0);
-            printf("volkeys: reset 'digital volume' attenuation to 0\n");
-            fflush(stdout);
             continue;
         }
 
@@ -99,9 +97,6 @@ static int adjust_lineout(int delta, int set_val, int toggle_mute) {
             snd_mixer_selem_get_playback_switch(elem, SND_MIXER_SCHN_FRONT_LEFT, &sw);
             snd_mixer_selem_set_playback_switch_all(elem, !sw);
         }
-        printf("volkeys: 'LINEOUT volume' %ld -> %ld (range %ld..%ld)\n",
-               cur, target, vmin, vmax);
-        fflush(stdout);
         updated = 1;
     }
 
@@ -134,9 +129,6 @@ int main(void) {
         }
         closedir(d);
     }
-
-    printf("volkeys: watching %d input devices\n", nfds);
-    fflush(stdout);
 
     while (!g_stop && nfds > 0) {
         int r = poll(pfds, (nfds_t)nfds, 1000);

@@ -1,21 +1,32 @@
-#!/bin/sh
+#!/bin/busybox ash
 PATH=/sbin:/usr/sbin:/bin:/usr/bin
 export PATH
 export HOME=/mnt
 export AUDIODEV=default2
 
-# BEGIN optional diagnostics
-LOG=/dev/null
-if [ -f /mnt/enable-debug ]; then LOG=/mnt/retroarch.log; fi
-# END optional diagnostics
-: > "$LOG"
+# Persistent writes belong on the SD card. Check before expansion
+# or save creation. The mmcblk0 name alone does not distinguish SD from eMMC.
+check_card() {
+  read -r card_type < /sys/class/block/mmcblk0/device/type || return 1
+  [ "$card_type" = SD ] || return 1
+  system_mounts=0
+  while read -r source point kind flags rest; do
+    case "$point" in
+      /mnt)
+        [ "$source:$kind" = /dev/mmcblk0p5:ext4 ] || return 1
+        system_mounts=$((system_mounts+1));;
+      /mnt/*) return 1;;
+    esac
+  done < /proc/mounts
+  [ "$system_mounts" = 1 ]
+}
+check_card || exit 1
 
 # Only compact images carry this marker. Never mount GAMES after an
 # incomplete resize or while the kernel still sees the shorter partition.
 if [ -f /mnt/expand.pending ]; then
-  /mnt/first-boot --cabinet >> "$LOG" 2>&1 || exit 1
+  /mnt/first-boot --cabinet >/dev/null 2>&1 || exit 1
 fi
-
 
 # Seed /run/udev/data for libudev since udevd cannot open a netlink control socket on this kernel
 mkdir -p /run/udev/data
@@ -52,25 +63,17 @@ for ev in /sys/class/input/event*; do
       esac
     fi
   } > "$DATA"
-  echo "udev-seed: c${DEVNUM} (${NAME})" >> "$LOG"
 done
 
 # Lock CPU frequency governor to performance for smooth N64/Dreamcast emulation
 for g in /sys/devices/system/cpu/cpu*/cpufreq/scaling_governor; do
   [ -w "$g" ] && echo performance > "$g" 2>/dev/null
 done
-if [ "$LOG" != /dev/null ]; then
-  if [ -r /sys/devices/system/cpu/cpu0/cpufreq/scaling_governor ]; then
-    echo "CPU governor: $(cat /sys/devices/system/cpu/cpu0/cpufreq/scaling_governor) @ $(cat /sys/devices/system/cpu/cpu0/cpufreq/scaling_cur_freq 2>/dev/null) kHz" >> "$LOG"
-  fi
-fi
 
-# Lock Mali GPU devfreq to highest available frequency and log GPU clocks + thermals
+# Lock Mali GPU devfreq to highest available frequency
 for df in /sys/class/devfreq/*; do
   [ -d "$df" ] || continue
-  [ "$LOG" = /dev/null ] || AVAIL_GOV=$(cat "$df/available_governors" 2>/dev/null)
   AVAIL_FREQ=$(cat "$df/available_frequencies" 2>/dev/null)
-  [ "$LOG" = /dev/null ] || echo "devfreq $(basename "$df") avail_gov=[$AVAIL_GOV] avail_freq=[$AVAIL_FREQ]" >> "$LOG"
   MAX_FREQ=""
   for f in $AVAIL_FREQ; do
     if [ -z "$MAX_FREQ" ] || [ "$f" -gt "$MAX_FREQ" ] 2>/dev/null; then
@@ -81,14 +84,7 @@ for df in /sys/class/devfreq/*; do
     echo "$MAX_FREQ" > "$df/min_freq" 2>/dev/null
   fi
   [ -w "$df/governor" ] && echo performance > "$df/governor" 2>/dev/null
-  [ "$LOG" = /dev/null ] || echo "devfreq $(basename "$df"): gov=$(cat "$df/governor" 2>/dev/null) min=$(cat "$df/min_freq" 2>/dev/null) cur=$(cat "$df/cur_freq" 2>/dev/null) max=$(cat "$df/max_freq" 2>/dev/null)" >> "$LOG"
 done
-if [ "$LOG" != /dev/null ]; then
-  for tz in /sys/class/thermal/thermal_zone*; do
-    [ -r "$tz/temp" ] || continue
-    echo "thermal $(cat "$tz/type" 2>/dev/null): $(cat "$tz/temp" 2>/dev/null)" >> "$LOG"
-  done
-fi
 
 # Enable 256 MiB LZ4 zram swap (fast in-RAM compressed swap, zero SD wear)
 read -r old_swappiness < /proc/sys/vm/swappiness || old_swappiness=
@@ -98,22 +94,19 @@ if [ -b /dev/zram0 ] && [ -w /sys/block/zram0/disksize ]; then
   echo 1 > /sys/block/zram0/reset 2>/dev/null
   echo lz4 > /sys/block/zram0/comp_algorithm 2>/dev/null || true
   echo 268435456 > /sys/block/zram0/disksize 2>/dev/null
-  if mkswap /dev/zram0 >> "$LOG" 2>&1; then
-    if swapon /dev/zram0 >> "$LOG" 2>&1; then
+  if mkswap /dev/zram0 >/dev/null 2>&1; then
+    if swapon /dev/zram0 >/dev/null 2>&1; then
       ZRAM_ON=1
       [ -w /proc/sys/vm/swappiness ] && echo 100 > /proc/sys/vm/swappiness 2>/dev/null
       [ -w /proc/sys/vm/overcommit_memory ] && echo 1 > /proc/sys/vm/overcommit_memory 2>/dev/null
-      [ "$LOG" = /dev/null ] || echo "zram enabled: 256MiB ($(cat /sys/block/zram0/comp_algorithm 2>/dev/null))" >> "$LOG"
     fi
   fi
 fi
-[ "$LOG" = /dev/null ] || cat /proc/swaps >> "$LOG" 2>/dev/null
-
 
 # Start volume switch listener (bte-key emits KEY_VOLUMEUP=115 / KEY_VOLUMEDOWN=114)
 VOL_PID=""
 if [ -x /mnt/volkeys ]; then
-  /mnt/volkeys >> "$LOG" 2>&1 &
+  /mnt/volkeys >/dev/null 2>&1 &
   VOL_PID=$!
 fi
 
@@ -122,8 +115,8 @@ mkdir -p /mnt/.config/retroarch && ln -sf /mnt/retroarch.cfg /mnt/.config/retroa
 # BEGIN Supreme Runout: p1 holds only data. Keep the menu usable if FAT fails.
 sync; echo 3 > /proc/sys/vm/drop_caches 2>/dev/null
 # RetroArch writes ControlRemaps on FAT. Flush writes immediately; avoid atime writes on ROM reads.
-if mount -t vfat -o rw,noatime,sync,nosuid,nodev,noexec,utf8 /dev/mmcblk0p1 /mnt/roms >> "$LOG" 2>&1 ||
-  mount -t vfat -o rw,noatime,sync,nosuid,nodev,noexec /dev/mmcblk0p1 /mnt/roms >> "$LOG" 2>&1; then
+if mount -t vfat -o rw,noatime,sync,nosuid,nodev,noexec,utf8 /dev/mmcblk0p1 /mnt/roms >/dev/null 2>&1 ||
+  mount -t vfat -o rw,noatime,sync,nosuid,nodev,noexec /dev/mmcblk0p1 /mnt/roms >/dev/null 2>&1; then
   # A requested restart can delay this first writable mount until the next boot.
   notice="/mnt/roms/INSERT IN CABINET TO EXPAND STORAGE.txt"
   if [ -f /mnt/expand-notice.txt ] && [ ! -e /mnt/expand.pending ]; then
@@ -132,10 +125,11 @@ if mount -t vfat -o rw,noatime,sync,nosuid,nodev,noexec,utf8 /dev/mmcblk0p1 /mnt
     fi
   fi
 else
-  mount -t vfat -o ro,nosuid,nodev,noexec /dev/mmcblk0p1 /mnt/roms >> "$LOG" 2>&1
+  mount -t vfat -o ro,nosuid,nodev,noexec /dev/mmcblk0p1 /mnt/roms >/dev/null 2>&1
 fi
-/bin/sh /mnt/sdl/bios.sh /mnt >> "$LOG" 2>&1
-# Only park the idle stock settings volume. Never detach UBI or change root.
+/bin/sh /mnt/sdl/bios.sh /mnt >/dev/null 2>&1
+# The only permitted internal mount change is this temporary unmount.
+# Never write stock files, detach UBI, or change root.
 docs_parked=0
 docs_state() {
   docs_seen=unknown
@@ -195,35 +189,18 @@ docs_finish() {
   trap - 0 HUP INT TERM
 }
 docs_suspend
-if [ -x /mnt/sdl/menu ]; then
-  /bin/sh /mnt/sdl/frontend.sh >> "$LOG" 2>&1
+if [ -x /mnt/sdl/menu ] && [ -r /mnt/sdl/frontend.sh ]; then
+  . /mnt/sdl/frontend.sh >/dev/null 2>&1
 else
-  /mnt/retroarch --config /mnt/retroarch.cfg >> "$LOG" 2>&1
+  /mnt/retroarch --config /mnt/retroarch.cfg >/dev/null 2>&1
 fi
 # END Supreme Runout
-RC=$?
-echo "retroarch exited with code $RC" >> "$LOG"
-if [ "$LOG" != /dev/null ]; then
-  echo "Post-run CPU freq: $(cat /sys/devices/system/cpu/cpu0/cpufreq/scaling_cur_freq 2>/dev/null) kHz" >> "$LOG"
-  for df in /sys/class/devfreq/*; do
-    [ -d "$df" ] || continue
-    echo "Post-run devfreq $(basename "$df"): cur=$(cat "$df/cur_freq" 2>/dev/null)" >> "$LOG"
-  done
-  for tz in /sys/class/thermal/thermal_zone*; do
-    [ -r "$tz/temp" ] || continue
-    echo "Post-run thermal $(cat "$tz/type" 2>/dev/null): $(cat "$tz/temp" 2>/dev/null)" >> "$LOG"
-  done
-  echo "Post-run swaps:" >> "$LOG"
-  cat /proc/swaps >> "$LOG" 2>/dev/null
-  grep -E '^(MemAvailable|SwapTotal|SwapFree):' /proc/meminfo >> "$LOG" 2>/dev/null
-fi
-
 if [ -n "$VOL_PID" ]; then
   kill "$VOL_PID" 2>/dev/null
 fi
 
 if [ "$ZRAM_ON" = 1 ]; then
-  if swapoff /dev/zram0 >> "$LOG" 2>&1; then
+  if swapoff /dev/zram0 >/dev/null 2>&1; then
     echo 1 > /sys/block/zram0/reset 2>/dev/null
   fi
   [ -z "$old_swappiness" ] || echo "$old_swappiness" > /proc/sys/vm/swappiness
@@ -231,13 +208,14 @@ if [ "$ZRAM_ON" = 1 ]; then
 fi
 docs_finish
 
-fbset -fb /dev/fb0 -g 1280 1024 1280 2048 32 >> "$LOG" 2>&1
+fbset -fb /dev/fb0 -g 1280 1024 1280 2048 32 >/dev/null 2>&1
 sync
 cd /
 umount /mnt/roms 2>/dev/null || umount -l /mnt/roms 2>/dev/null
 umount /mnt 2>/dev/null || umount -l /mnt 2>/dev/null
 
 if [ -f /game/start.sh ]; then
-  cd /game
-  ./start.sh &
+  # The stock script has no shebang. Keep its original shell on handoff.
+  cd /game || exit 1
+  /bin/sh ./start.sh &
 fi

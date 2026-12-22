@@ -1,4 +1,5 @@
 #include "catalog.hpp"
+#include "demo.hpp"
 #include <SDL2/SDL.h>
 extern "C" {
  int TTF_Init(); void TTF_Quit(); void* TTF_OpenFont(const char*,int);void TTF_CloseFont(void*);
@@ -19,9 +20,19 @@ void text(const string& s,int x,int y,int width,int height,unsigned color){
  SDL_Color c{Uint8(color>>16),Uint8(color>>8),Uint8(color),255};
  picture(TTF_RenderUTF8_Blended(height>32?big:small,s.c_str(),c),x,y,width,height,255,true);
 }
+// Use the existing menu surface. Nothing stays resident during gameplay.
+static void disc(int x,int y,int radius,unsigned color){
+ int w=radius;
+ for(int dy=0;dy<=radius;++dy){
+  while(w*w+dy*dy>radius*radius)--w;
+  box(x-w,y+dy,2*w+1,1,color);
+  if(dy)box(x-w,y-dy,2*w+1,1,color);
+ }
+}
+static constexpr SDL_Rect attractToggle{500,956,280,48};
 int pos=0;
 void step(int delta){pos=(pos+int(games.size())+delta)%int(games.size());}
-void draw(){
+void draw(bool enabled){
  int n=games.size();auto &g=games[pos];
  box(0,0,1280,1024,ink);
  for(int y=0;y<760;y+=4){int v=min(y,760-y)/20;box(0,90+y,1280,4,0x0a1321+v*0x010202);}
@@ -39,16 +50,27 @@ void draw(){
  }
  text(g.title,640,824,1156,76,white);
  text(statusText.empty()?(g.rom.empty()?"SYSTEM":g.rom.substr(0,g.rom.find('/'))):statusText,640,890,1120,32,cyan);
- box(52,944,1176,2,0x344456);text("<    WHEEL    >      SELECT",252,980,416,28,white);text("START      /      OPEN",1066,980,336,28,gold);
+ box(52,944,1176,2,0x344456);
+ text("<   WHEEL   >   SELECT",215,980,326,28,white);
+ box(attractToggle.x,attractToggle.y,attractToggle.w,attractToggle.h,0x233345);
+ disc(537,980,13,0xffd42b);
+ text("ATTRACT",621,980,120,28,white);
+ box(693,964,2,32,0x506678);
+ text(enabled?"ON":"OFF",735,980,70,28,enabled?cyan:white);
+ text("START      /      OPEN",1066,980,324,28,gold);
 }
-// Use the existing menu surface. Nothing stays resident during gameplay.
-static void disc(int x,int y,int radius,unsigned color){
- int w=radius;
- for(int dy=0;dy<=radius;++dy){
-  while(w*w+dy*dy>radius*radius)--w;
-  box(x-w,y+dy,2*w+1,1,color);
-  if(dy)box(x-w,y-dy,2*w+1,1,color);
+// A moving wheel or pedal can send small changes even with nobody playing.
+static bool activity(const SDL_Event& e){
+ static int baseline[6]={};
+ if(e.type==SDL_JOYAXISMOTION){
+  unsigned axis=e.jaxis.axis;
+  if(axis!=0 && axis!=2 && axis!=5)return false;
+  if(abs(int(e.jaxis.value)-baseline[axis])<2600)return false;
+  baseline[axis]=e.jaxis.value;
+  return true;
  }
+ return e.type==SDL_JOYBUTTONDOWN || e.type==SDL_JOYBUTTONUP || e.type==SDL_JOYHATMOTION ||
+        e.type==SDL_KEYDOWN || e.type==SDL_KEYUP || e.type==SDL_MOUSEBUTTONDOWN;
 }
 static constexpr unsigned panel=0x222832;
 static constexpr int musicX=418,backX=640,nextX=862;
@@ -141,17 +163,37 @@ int main(int argc,char**argv){
  page=SDL_CreateRGBSurface(0,1280,1024,32,0xff0000,0xff00,0xff,0xff000000);
  if(!big||!small||!page){cerr<<SDL_GetError();return 2;}
  if(mode=="--loading-preview"){loading();animate(nullptr,argc>3?clamp(atoi(argv[3]),0,1999)/100:0,-1);return SDL_SaveBMP(page,"loading.bmp")!=0;}
- bool dirty=true,go=false;int dir=0,shown=pos;Uint32 next=0,start=SDL_GetTicks();
- while(!go){
-  if(dirty){draw();dirty=false;
+ bool enabled=access(demo::marker,F_OK)==0;
+ auto pick=[&](){return demo::choose(games,last,SDL_GetPerformanceCounter()^getpid());};
+ int automatic=enabled && mode=="--rotate" ? pick() : -1;
+ // SDL sends current pedal and hat positions when opening the joystick.
+ // Prime the baseline before watching for takeover on a direct rotation.
+ if(automatic>=0){
+  SDL_Event initial;
+  while(SDL_PollEvent(&initial))activity(initial);
+ }
+ bool dirty=true,go=false;int dir=0,shown=pos;Uint32 next=0,start=SDL_GetTicks(),idle=start;
+ while(!go && automatic<0){
+  if(dirty){draw(enabled);dirty=false;
    if(preview)return SDL_SaveBMP(page,"preview.bmp")!=0;
    if(test){step(1);step(-1);break;}
    if(SDL_UpdateTexture(tex,nullptr,page->pixels,page->pitch)<0||SDL_RenderCopy(renderer,tex,nullptr,nullptr)<0)return 2;
-   SDL_RenderPresent(renderer);shown=pos;
+   SDL_RenderPresent(renderer);shown=pos;idle=SDL_GetTicks();
   }
   SDL_Event e;Uint32 now=SDL_GetTicks();
   while(!go&&SDL_PollEvent(&e)){
    if(e.type==SDL_QUIT)return 10;
+   if(activity(e))idle=now;
+   if((e.type==SDL_JOYBUTTONDOWN && e.jbutton.button==2 && now-start>300) ||
+      (e.type==SDL_MOUSEBUTTONDOWN && now-start>300 &&
+       e.button.x>=attractToggle.x && e.button.x<attractToggle.x+attractToggle.w &&
+       e.button.y>=attractToggle.y && e.button.y<attractToggle.y+attractToggle.h) ||
+      (e.type==SDL_KEYDOWN && !e.key.repeat && e.key.keysym.sym==SDLK_m)){
+    if(demo::save(!enabled))enabled=!enabled;
+    else statusText="Could not save attract mode setting";
+    dirty=true;
+    continue;
+   }
    if(e.type==SDL_JOYAXISMOTION&&e.jaxis.axis==0){int v=e.jaxis.value;int d=v>14500?1:v< -14500?-1:abs(v)<8500?0:dir;
     if(d!=dir){dir=d;if(dir){step(dir);dirty=true;next=now+400;}}}
    if(e.type==SDL_JOYAXISMOTION&&e.jaxis.axis==5&&e.jaxis.value>250&&now-start>450)go=true;
@@ -165,8 +207,11 @@ int main(int argc,char**argv){
   }
   // Launch the visible game, never a pending wheel step or repeat.
   if(go){pos=shown;break;}
-  if(dir&&Sint32(now-next)>=0){step(dir);dirty=true;next=now+155;}SDL_Delay(12);
+  if(dir&&Sint32(now-next)>=0){step(dir);dirty=true;next=now+155;}
+  if(!dirty && !dir && demo::due(enabled,now,idle)){automatic=pick();idle=now;}
+  SDL_Delay(12);
  }
+ if(automatic>=0)pos=automatic;
  auto& g=games[pos];if(test){cout<<g.core<<'|'<<g.res<<'|'<<g.rom<<endl;return 0;}
  // Replace buffered carousel frames; skip the hint for system entries.
  bool hint=!g.rom.empty();
@@ -187,9 +232,19 @@ int main(int argc,char**argv){
    SDL_RenderPresent(renderer);last=frame;
   }
  }
+ // A player can take over even during the two-second launch hint.
+ if(automatic>=0){
+  SDL_Event e;
+  while(SDL_PollEvent(&e))if(activity(e))automatic=-1;
+ }
  ofstream("/run/openroad-last")<<(g.rom.empty()?g.core:g.rom)<<'\n';
  TTF_CloseFont(big);TTF_CloseFont(small);TTF_Quit();SDL_FreeSurface(page);if(stick)SDL_JoystickClose(stick);
  SDL_DestroyTexture(tex);SDL_DestroyRenderer(renderer);SDL_DestroyWindow(window);SDL_Quit();
  if(g.core=="stock")return 10;
- execl("/bin/sh","sh","./run.sh",g.core.c_str(),g.res.c_str(),g.rom.c_str(),(char*)nullptr);return 2;
+ // The existing frontend owns the game and can reap the demo watcher separately.
+ // Catalog names exclude pipes and line breaks. Never interpret paths as shell code.
+ ofstream request("/run/openroad-launch");
+ request<<(automatic>=0?"demo":"play")<<'|'<<g.core<<'|'<<g.res<<'|'<<g.rom<<'\n';
+ request.close();
+ return request ? 11 : 2;
 }
