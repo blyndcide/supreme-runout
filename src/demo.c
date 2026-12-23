@@ -25,7 +25,11 @@ static int64_t now_ms(void) {
 
 static int activity(const struct input_event *e, struct axis *axes, int64_t elapsed) {
     if (e->type == EV_SYN) return e->code == SYN_DROPPED;
-    if (e->type == EV_KEY) return e->value != 0;
+    if (e->type == EV_KEY) {
+        // volkeys handles audio independently of player takeover.
+        if (e->code == KEY_VOLUMEUP || e->code == KEY_VOLUMEDOWN || e->code == KEY_MUTE) return 0;
+        return e->value != 0;
+    }
     if (e->type != EV_ABS || e->code >= ABS_CNT) return 0;
     if (e->code == ABS_HAT0X) {
         // The cabinet reports the resting gear as the game opens. Learn

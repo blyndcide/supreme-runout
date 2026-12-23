@@ -235,7 +235,13 @@ int main(int argc,char**argv){
  // A player can take over even during the two-second launch hint.
  if(automatic>=0){
   SDL_Event e;
-  while(SDL_PollEvent(&e))if(activity(e))automatic=-1;
+  while(SDL_PollEvent(&e)){
+   if(e.type==SDL_KEYDOWN || e.type==SDL_KEYUP){
+    auto key=e.key.keysym.sym;
+    if(key==SDLK_VOLUMEUP || key==SDLK_VOLUMEDOWN || key==SDLK_MUTE || key==SDLK_AUDIOMUTE)continue;
+   }
+   if(activity(e))automatic=-1;
+  }
  }
  ofstream("/run/openroad-last")<<(g.rom.empty()?g.core:g.rom)<<'\n';
  TTF_CloseFont(big);TTF_CloseFont(small);TTF_Quit();SDL_FreeSurface(page);if(stick)SDL_JoystickClose(stick);

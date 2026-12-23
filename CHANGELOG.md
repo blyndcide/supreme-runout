@@ -1,5 +1,9 @@
 # Supreme Runout changelog
 
+## Unreleased
+
+- Adjusting the volume or muting audio during an attract game keeps the ten-minute rotation running.
+
 ## 1.09
 
 - Added attract mode. Press the yellow Music button on the selector to toggle it. After one idle minute, a random game starts and switches every ten minutes until someone takes over. The card remembers your choice.

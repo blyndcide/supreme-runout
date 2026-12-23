@@ -77,6 +77,12 @@ int main(int argc, char **argv) {
         assert(activity(&e, axes, 2000));
     }
     e.type = EV_KEY; e.code = BTN_START; e.value = 1; assert(activity(&e, axes, 5));
+    const int audio[] = {KEY_VOLUMEUP, KEY_VOLUMEDOWN, KEY_MUTE};
+    for (unsigned i=0; i<sizeof(audio)/sizeof(audio[0]); ++i)
+        for (int value=0; value<=2; ++value) {
+            struct input_event key = {.type=EV_KEY, .code=audio[i], .value=value};
+            assert(!activity(&key, axes, 5000));
+        }
     char path[64];
     snprintf(path, sizeof(path), "/proc/%s/stat", argv[1]);
     int statfd=open(path,O_RDONLY);
@@ -85,6 +91,11 @@ int main(int argc, char **argv) {
     assert(pipe(p)==0);
     struct pollfd fd = {.fd=p[0], .events=POLLIN};
     const char *mode=getenv("EVENT");
+    if (!strcmp(mode,"volume") || !strcmp(mode,"volume-start")) {
+        struct input_event keys[] = {{.type=EV_KEY, .code=KEY_VOLUMEUP, .value=1}, e};
+        size_t size = !strcmp(mode,"volume") ? sizeof(keys[0]) : sizeof(keys);
+        assert(write(p[1],keys,size)==(ssize_t)size);
+    }
     if (!strcmp(mode,"input")) assert(write(p[1],&e,sizeof(e))==sizeof(e));
     if (!strcmp(mode,"gear-init")) {
         e.type=EV_ABS; e.code=ABS_HAT0X; e.value=1;
@@ -99,7 +110,8 @@ int main(int argc, char **argv) {
     return watch(statfd,&fd,1,axes,duration);
 }
 ''')
-    for mode, code in [('expire', 11), ('noise', 11), ('gear-init', 11), ('input', 0), ('lost', 0)]:
+    for mode, code in [('expire', 11), ('noise', 11), ('gear-init', 11), ('input', 0), ('lost', 0),
+                       ('volume', 11), ('volume-start', 0)]:
         result = sp.run(['./demo', str(os.getpid())], cwd=work, timeout=3, env=dict(os.environ, EVENT=mode))
         assert result.returncode == code, (mode, result)
     # A game that already exited (including a zombie) never requests a rotation.
