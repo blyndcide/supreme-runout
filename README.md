@@ -30,7 +30,7 @@ The menu finds games automatically. The folder name is the display title. Cover 
 
 Press the **yellow Music button** on the selector to switch between **ATTRACT ON** and **ATTRACT OFF**. The setting appears next to a yellow circle. New cards start with it off and remember your choice.
 
-When enabled, attract mode starts a random game after **one idle minute** on the selector and switches games every **ten minutes**. Use a control to take over and play for as long as you like. The shifter takes two seconds to settle at launch. Games you start yourself have no timer.
+When enabled, attract mode starts a random game after **one idle minute** on the selector and switches games every **ten minutes**. Use a control to take over and play for as long as you like.
 
 Returning to the selector or using a control there restarts the one-minute countdown.
 
