@@ -61,11 +61,8 @@ You can add these files at any time. On every startup, the cabinet copies missin
 
 To play the factory games, select **Return to OutRun Supreme** or power off and remove the card.
 
-On supported two-speed arcade games, push up for low and pull down for high. In Crazy Taxi, push up for Drive and down for Reverse.
-
-- **Crazy Taxi (Dreamcast)** — Tap the red shifter button to cycle through pause menu choices. Press right orange to confirm.
-- **Crazy Taxi (NAOMI)** — Wait for the Crazy Taxi title screen to play. Pressing Start at the white NAOMI logo opens the System Menu.
-  - **Move down (Service)** — Hold both orange buttons and tap the brake once per item.
+- **Crazy Taxi NAOMI Service** — To enter service menu, Press Start at the startup white NAOMI logo.
+  - **Move down** — Hold both orange buttons and tap the brake once per item.
   - **Select** — Release the controls and press Start in the System Menu. Inside **Game Test Mode**, hold both orange buttons and Start for two seconds (Test).
   - **Exit** — Select Exit to leave each menu.
 
