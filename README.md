@@ -8,7 +8,7 @@ Play arcade and console racing games on the **Arcade1Up OutRun Supreme** with th
 
 ## Quick start
 
-1. **[Download the SD card image](https://github.com/blyndcide/supreme-runout/releases/download/v1.09/supreme-runout.img.zip)** or [build it yourself](BUILD.md). **Flashing erases the card.** Back up anything you want to keep. Extract the ZIP, then flash `supreme-runout.img` to a 2 GB to 512 GB card with [balenaEtcher](https://etcher.balena.io/). Verify the write. If Windows asks to format `SYSTEM`, **cancel**.
+1. **[Download the SD card image](https://github.com/blyndcide/supreme-runout/releases/download/v1.10/supreme-runout.img.zip)** or [build it yourself](BUILD.md). **Flashing erases the card.** Back up anything you want to keep. Extract the ZIP, then flash `supreme-runout.img` to a 2 GB to 512 GB card with [balenaEtcher](https://etcher.balena.io/). Verify the write. If Windows asks to format `SYSTEM`, **cancel**.
 2. **Let the cabinet expand the card.** `GAMES` starts with about 510 MiB free. You can add games that fit now. Safely eject the card, insert it with the cabinet off and power on. The cabinet expands `GAMES` to use the remaining space and keeps any games you added. Leave it on until setup finishes. Restart only if prompted.
 3. **Add your games.** Once the selector appears, power off before moving the card back to your computer. Open `GAMES` and put each ROM in its matching folder. The game folders are already there.
 4. **Play.** Safely eject the card and insert it with the cabinet powered off. Power on, turn the wheel to browse and press **Start** or step on the gas.
@@ -30,7 +30,7 @@ The menu finds games automatically. The folder name is the display title. Cover 
 
 Press the **yellow Music button** on the selector to switch between **ATTRACT ON** and **ATTRACT OFF**. The setting appears next to a yellow circle. New cards start with it off and remember your choice.
 
-When enabled, attract mode starts a random game after **one idle minute** on the selector and switches games every **ten minutes**. Use a control to take over and play for as long as you like.
+When enabled, attract mode starts a random game after **one idle minute** on the selector and switches games every **ten minutes**. Adjusting the volume or muting the sound keeps the timer running. Use any other control to take over and play for as long as you like.
 
 Returning to the selector or using a control there restarts the one-minute countdown.
 

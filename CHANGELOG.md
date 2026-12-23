@@ -1,6 +1,6 @@
 # Supreme Runout changelog
 
-## Unreleased
+## 1.10
 
 - Adjusting the volume or muting audio during an attract game keeps the ten-minute rotation running.
 
