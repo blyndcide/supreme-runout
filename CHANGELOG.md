@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Added a sidebar with an icon for each core. Shift up or down to switch cores and turn the wheel to browse games. Both lists are alphabetical. RetroArch and Return to OutRun Supreme are under System.
 - Updated steering across all games with 0.60 center gain and a 2% wheel deadzone. Full lock and pedal response are unchanged.
 
 ## 1.11

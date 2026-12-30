@@ -1,6 +1,7 @@
 #include "catalog.hpp"
 #include "demo.hpp"
 #include <SDL2/SDL.h>
+#include <cmath>
 extern "C" {
  int TTF_Init(); void TTF_Quit(); void* TTF_OpenFont(const char*,int);void TTF_CloseFont(void*);
  SDL_Surface *TTF_RenderUTF8_Blended(void*,const char*,SDL_Color);
@@ -29,35 +30,124 @@ static void disc(int x,int y,int radius,unsigned color){
   if(dy)box(x-w,y-dy,2*w+1,1,color);
  }
 }
-static constexpr SDL_Rect attractToggle{500,956,280,48};
-int pos=0;
-void step(int delta){pos=(pos+int(games.size())+delta)%int(games.size());}
-void draw(bool enabled){
- int n=games.size();auto &g=games[pos];
- box(0,0,1280,1024,ink);
- for(int y=0;y<760;y+=4){int v=min(y,760-y)/20;box(0,90+y,1280,4,0x0a1321+v*0x010202);}
- for(int i=0;i<10;i++)for(int j=0;j<2;j++)if((i+j)%2==0)box(52+i*14,40+j*14,14,14,white);
- text("SUPREME RUNOUT",340,54,245,31,white);text("/   GAME SELECT",586,54,196,28,cyan);
- char count[36];snprintf(count,sizeof count,"%02d   /   %02d",pos+1,n);text(count,1145,54,192,30,gold);
- box(52,96,1176,2,0x344456);
- for(int k:{-1,1,0}){
-  auto& item=games[(pos+n+k)%n];int x=640+524*k,w=k?302:654,h=k?390:598;
-  box(x-w/2-5,446-h/2-5,w+10,h+10,k?0x263b4c:gold);box(x-w/2,446-h/2,w,h,ink);
-  auto img=item.art.empty()?nullptr:IMG_Load(item.art.c_str());
-  if(img)picture(img,x,446,w-12,h-12,k?142:255);
-  else{for(int i=-3;i<=3;i++)box(x+28*i-8,446-h/4,16,14,k?0x477387:cyan);
-   text(item.title,x,446,w-32,64,k?0xb7c3cc:white);text(item.rom.empty()?"SYSTEM":item.core,x,446+h/4,w-32,28,gold);}
+// Small cabinet and console symbols, drawn directly on the menu surface.
+static void icon(const string& kind,int x,int y,unsigned bg){
+ auto rect=[&](int dx,int dy,int w,int h,unsigned c){box(x+dx,y+dy,w,h,c);};
+ auto dot=[&](int dx,int dy,int r,unsigned c){disc(x+dx,y+dy,r,c);};
+ if(kind=="fbneo"){
+  rect(-24,10,48,12,white);rect(-20,22,40,4,0x8298ad);
+  rect(-12,-9,6,19,white);dot(-9,-13,11,0xff5b55);dot(-12,-16,3,white);
+  rect(4,4,8,6,gold);rect(15,4,8,6,cyan);
+ }else if(kind=="dreamcast"){
+  for(int i=0;i<140;i++){
+   double a=i*0.081,r=25-i*0.16;
+   dot(int(r*cos(a)),int(r*sin(a)),3,0xff7138);
+  }
+ }else if(kind=="mame2003"){
+  rect(-20,-26,40,51,0x61b9ff);rect(-15,-22,30,5,white);
+  rect(-15,-13,30,20,ink);rect(-10,-9,20,12,0x32618e);
+  rect(-23,6,46,8,white);rect(-6,16,12,9,ink);
+  rect(-14,1,3,6,ink);dot(-13,0,3,0xff5353);rect(8,3,7,4,gold);
+ }else if(kind=="n64"){
+  rect(-23,-22,13,44,0x42d981);rect(10,-22,13,44,0x4a9bff);
+  for(int i=0;i<44;i++)rect(-23+33*i/43,i-22,13,1,0xffcd44);
+  rect(-23,-25,13,4,0x82f7bd);rect(10,-25,13,4,0xff5950);
+ }else if(kind=="ps1"){
+  for(int d:{-1,1}){dot(15*d,-3,13,white);dot(20*d,10,9,white);}
+  rect(-19,-11,38,20,white);rect(-23,-5,15,5,ink);rect(-18,-10,5,15,ink);
+  dot(10,-3,3,0xaa5b9e);dot(22,-3,3,0xf34743);dot(16,-9,3,0x009075);dot(16,3,3,0x276bd6);
+ }else if(kind=="psp"){
+  dot(-17,0,14,white);dot(17,0,14,white);rect(-18,-15,36,31,white);
+  rect(-17,-12,34,24,ink);rect(-14,-9,28,18,0x5293be);
+  rect(-28,-2,10,4,ink);rect(-25,-5,4,10,ink);dot(22,3,2,ink);dot(26,-2,2,ink);
+ }else{
+  for(int i=0;i<8;i++)dot(int(20*cos(i*0.7854)),int(20*sin(i*0.7854)),6,0xb3bfd1);
+  dot(0,0,21,0xb3bfd1);dot(0,0,10,bg);
  }
- text(g.title,640,824,1156,76,white);
- text(statusText.empty()?(g.rom.empty()?"SYSTEM":g.rom.substr(0,g.rom.find('/'))):statusText,640,890,1120,32,cyan);
- box(52,944,1176,2,0x344456);
- text("<   WHEEL   >   SELECT",215,980,326,28,white);
- box(attractToggle.x,attractToggle.y,attractToggle.w,attractToggle.h,0x233345);
- disc(537,980,13,0xffd42b);
- text("ATTRACT",621,980,120,28,white);
- box(693,964,2,32,0x506678);
- text(enabled?"ON":"OFF",735,980,70,28,enabled?cyan:white);
- text("START      /      OPEN",1066,980,324,28,gold);
+}
+static void label(const string& s,int x,int y,int width,int height,unsigned color){
+ SDL_Color c{Uint8(color>>16),Uint8(color>>8),Uint8(color),255};
+ auto img=TTF_RenderUTF8_Blended(small,s.c_str(),c);
+ if(!img)return;
+ double scale=min({1.0,double(width)/img->w,double(height)/img->h});
+ picture(img,x+int(img->w*scale)/2,y,width,height,255,true);
+}
+static constexpr SDL_Rect attractToggle{954,952,275,56};
+void draw(bool enabled){
+ const auto& group=groups[current];
+ const auto& g=games[group.index()];
+ constexpr int cx=837,cy=437;
+ constexpr unsigned muted=0x9fb3c9,line=0x30455d;
+ box(0,0,1280,1024,ink);
+ for(int i=0;i<8;i++)for(int j=0;j<2;j++)if((i+j)%2==0)box(42+i*14,40+j*14,14,14,white);
+ text("SUPREME RUNOUT",312,54,278,34,white);
+ box(484,37,2,34,line);
+ text("GAME SELECT",620,54,213,28,cyan);
+ int total=games.size()-2;
+ text(to_string(total)+(total==1?" GAME":" GAMES"),1139,54,190,28,white);
+ box(42,99,1196,2,line);
+ for(int i=0;i<int(groups.size());++i){
+  const auto& row=groups[i];
+  int y=186+i*112;
+  bool active=i==current;
+  unsigned bg=active?0x233c52:0x121f31;
+  box(42,y-51,356,102,bg);
+  if(active)box(42,y-51,7,102,gold);
+  icon(row.folder,94,y,bg);
+  label(row.label,142,y-15,239,32,active?gold:white);
+  label(row.system,143,y+20,238,24,active?white:muted);
+ }
+ box(424,135,2,774,line);
+ // Keep the original 642 x 586 artwork area and decode only the selected cover.
+ for(int y=-300;y<300;y+=4)box(cx-393,cy+y,786,4,ink+(300-abs(y))/18*0x010202);
+ auto img=g.art.empty()?nullptr:IMG_Load(g.art.c_str());
+ bool hasCover=img!=nullptr;
+ if(img)picture(img,cx,cy,642,586);
+ else if(g.rom.empty()){
+  icon(group.folder,cx,cy-177,ink);
+  for(int i=0;i<group.count;i++){
+   int y=cy-50+i*116;
+   bool active=i==group.offset;
+   box(cx-310,y-50,620,100,active?0x233c52:ink);
+   if(active)box(cx-310,y-50,7,100,gold);
+   text(games[group.first+i].title,cx,y,570,44,active?gold:muted);
+  }
+  text("Turn the wheel to choose",cx,cy+196,644,30,white);
+ }
+ else{
+  icon(group.folder,cx,cy-66,ink);
+  text(g.title,cx,cy+12,740,60,white);
+  text(group.label,cx,cy+88,660,30,cyan);
+ }
+ for(int d:{-1,1})for(int v:{-1,1}){
+  box(cx+d*362-(d>0?36:0),cy+v*298,40,4,gold);
+  box(cx+d*362,cy+v*298-(v>0?36:0),4,40,gold);
+ }
+ if(g.rom.empty())text(g.core=="stock"?"Return to factory games":"Open emulator settings",cx,793,760,38,white);
+ else if(hasCover)text(g.title,cx,793,774,65,white);
+ else text(group.system,cx,793,760,40,white);
+ box(455,848,766,2,line);
+ if(!statusText.empty())text(statusText,cx,886,778,30,cyan);
+ else{
+  text(to_string(group.offset+1)+" / "+to_string(group.count),cx,886,134,30,gold);
+  if(group.count>2){
+   text("<",469,886,26,32,cyan);
+   text(games[group.index(-1)].title,622,886,258,27,muted);
+  }
+  if(group.count>1 && !g.rom.empty()){
+   text(games[group.index(1)].title,1052,886,258,27,muted);
+   text(">",1205,886,26,32,cyan);
+  }
+ }
+ box(42,936,1196,2,line);
+ text("SHIFTER",111,980,139,28,gold);text("Core",235,980,91,28,white);
+ box(311,965,2,30,line);
+ text("WHEEL",409,980,122,28,gold);text("Game",540,980,109,28,white);
+ box(630,965,2,30,line);
+ text("START",723,980,112,28,gold);text(g.rom.empty()?"Open":"Play",843,980,94,28,white);
+ box(931,965,2,30,line);
+ disc(980,980,13,0xffd42b);text("ATTRACT",1080,980,134,28,white);
+ text(enabled?"ON":"OFF",1200,980,74,28,enabled?cyan:muted);
 }
 // A moving wheel or pedal can send small changes even with nobody playing.
 static bool activity(const SDL_Event& e){
@@ -144,8 +234,8 @@ int main(int argc,char**argv){
  string mode=argc>1?argv[1]:"";string root=argc>2?argv[2]:"/mnt/roms";catalog(root);
  if(mode=="--list")return listing();
  string last;getline(ifstream("/run/openroad-last"),last);
- for(size_t i=0;i<games.size();i++)if((games[i].rom.empty()?games[i].core:games[i].rom)==last)pos=i;
- if(argc>3&&mode!="--loading-preview")step(atoi(argv[3]));
+ for(size_t i=0;i<games.size();i++)if((games[i].rom.empty()?games[i].core:games[i].rom)==last)selectGame(i);
+ if(argc>3&&(mode=="--preview"||mode=="--test"))selectGame(atoi(argv[3]));
  bool preview=mode=="--preview"||mode=="--loading-preview",test=mode=="--test";
  SDL_Window* window=nullptr;SDL_Renderer* renderer=nullptr;SDL_Texture* tex=nullptr;SDL_Joystick* stick=nullptr;
  if(!preview&&!test){
@@ -172,13 +262,16 @@ int main(int argc,char**argv){
   SDL_Event initial;
   while(SDL_PollEvent(&initial))activity(initial);
  }
- bool dirty=true,go=false;int dir=0,shown=pos;Uint32 next=0,start=SDL_GetTicks(),idle=start;
+ // The cabinet exposes shifter up/down as hat 0 left/right.
+ int hat=SDL_HAT_CENTERED;
+ if(stick){SDL_JoystickUpdate();hat=SDL_JoystickGetHat(stick,0);}
+ bool dirty=true,go=false;int dir=0,shown=groups[current].index();Uint32 next=0,start=SDL_GetTicks(),idle=start;
  while(!go && automatic<0){
   if(dirty){draw(enabled);dirty=false;
    if(preview)return SDL_SaveBMP(page,"preview.bmp")!=0;
    if(test){step(1);step(-1);break;}
    if(SDL_UpdateTexture(tex,nullptr,page->pixels,page->pitch)<0||SDL_RenderCopy(renderer,tex,nullptr,nullptr)<0)return 2;
-   SDL_RenderPresent(renderer);shown=pos;idle=SDL_GetTicks();
+   SDL_RenderPresent(renderer);shown=groups[current].index();idle=SDL_GetTicks();
   }
   SDL_Event e;Uint32 now=SDL_GetTicks();
   while(!go&&SDL_PollEvent(&e)){
@@ -194,6 +287,12 @@ int main(int argc,char**argv){
     dirty=true;
     continue;
    }
+   if(e.type==SDL_JOYHATMOTION && e.jhat.hat==0 && e.jhat.value!=hat){
+    hat=e.jhat.value;
+    if(hat==SDL_HAT_LEFT || hat==SDL_HAT_RIGHT){
+     shiftCore(hat==SDL_HAT_LEFT?-1:1);dirty=true;next=now+400;
+    }
+   }
    if(e.type==SDL_JOYAXISMOTION&&e.jaxis.axis==0){int v=e.jaxis.value;int d=v>14500?1:v< -14500?-1:abs(v)<8500?0:dir;
     if(d!=dir){dir=d;if(dir){step(dir);dirty=true;next=now+400;}}}
    if(e.type==SDL_JOYAXISMOTION&&e.jaxis.axis==5&&e.jaxis.value>250&&now-start>450)go=true;
@@ -202,18 +301,18 @@ int main(int argc,char**argv){
     if(b==0||b==1||b==5||b==7)go=true;
    }
    if(e.type==SDL_KEYDOWN){int key=e.key.keysym.sym;if(key==SDLK_ESCAPE)return 10;if(key==SDLK_RETURN)go=true;
+    if(!e.key.repeat&&(key==SDLK_UP||key==SDLK_DOWN)){shiftCore(key==SDLK_UP?-1:1);dirty=true;}
     if(key==SDLK_LEFT||key==SDLK_RIGHT){step(key==SDLK_LEFT?-1:1);dirty=true;}}
    if(e.type==SDL_MOUSEBUTTONDOWN&&now-start>300)go=true;
   }
   // Launch the visible game, never a pending wheel step or repeat.
-  if(go){pos=shown;break;}
+  if(go)break;
   if(dir&&Sint32(now-next)>=0){step(dir);dirty=true;next=now+155;}
   if(!dirty && !dir && demo::due(enabled,now,idle)){automatic=pick();idle=now;}
   SDL_Delay(12);
  }
- if(automatic>=0)pos=automatic;
- auto& g=games[pos];if(test){cout<<g.core<<'|'<<g.res<<'|'<<g.rom<<endl;return 0;}
- // Replace buffered carousel frames; skip the hint for system entries.
+ auto& g=games[automatic>=0?automatic:shown];if(test){cout<<g.core<<'|'<<g.res<<'|'<<g.rom<<endl;return 0;}
+ // Replace buffered menu frames; skip the hint for system entries.
  bool hint=!g.rom.empty();
  if(hint){loading();animate(nullptr,0,-1);hint=SDL_UpdateTexture(tex,nullptr,page->pixels,page->pitch)==0;}
  SDL_SetRenderDrawColor(renderer,0,0,0,255);

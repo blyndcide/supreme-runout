@@ -29,14 +29,34 @@ vector<string> children(const string& dir,bool directories){
  }
  closedir(handle);sort(names.begin(),names.end());return names;
 }
-struct Platform {string folder,core;vector<string> formats;};
+struct Platform {string folder,core,label,system;vector<string> formats;};
+// Sidebar order follows the displayed core names. Keep games contiguous so
+// attract mode can still sample the entire flat catalog with equal odds.
 const Platform platforms[]={
- {"dreamcast","flycast-lite",{"m3u","gdi","cue","chd","cdi","zip"}},
- {"ps1","pcsx_rearmed",{"m3u","cue","ccd","toc","chd","pbp","iso","img","mdf","cbn","bin"}},
- {"psp","ppsspp",{"iso","cso","pbp","chd"}},
- {"n64","mupen64plus_next",{"z64","n64","v64","ndd","bin"}},
- {"fbneo","fbneo",{"zip","7z"}}, {"mame2003","mame2003",{"zip"}}
+ {"fbneo","fbneo","FinalBurn Neo","Arcade",{"zip","7z"}},
+ {"dreamcast","flycast-lite","Flycast Lite","Dreamcast / NAOMI",{"m3u","gdi","cue","chd","cdi","zip"}},
+ {"mame2003","mame2003","MAME 2003","Arcade",{"zip"}},
+ {"n64","mupen64plus_next","Mupen64Plus-Next","Nintendo 64",{"z64","n64","v64","ndd","bin"}},
+ {"ps1","pcsx_rearmed","PCSX-ReARMed","PlayStation",{"m3u","cue","ccd","toc","chd","pbp","iso","img","mdf","cbn","bin"}},
+ {"psp","ppsspp","PPSSPP","PSP",{"iso","cso","pbp","chd"}}
 };
+struct Group {
+ string folder,label,system;
+ int first,count,offset=0;
+ int index(int delta=0) const {return first+(offset+delta+count)%count;}
+};
+vector<Group> groups;
+int current=0;
+void selectGame(int index){
+ for(int i=0;i<int(groups.size());++i){
+  auto& g=groups[i];
+  if(index>=g.first && index<g.first+g.count){
+   current=i;g.offset=index-g.first;return;
+  }
+ }
+}
+void shiftCore(int delta){int n=groups.size();current=(current+n+delta)%n;}
+void step(int delta){auto& g=groups[current];g.offset=g.index(delta)-g.first;}
 bool supportedRom(const Platform& p,const string& name){
  auto dot=name.rfind('.');
  return dot!=string::npos && dot!=0 &&
@@ -71,46 +91,63 @@ string gameFile(const Platform& p,const string& title,const map<string,string>& 
  return "";
 }
 void catalog(string root){
- games.clear();statusText.clear();map<string,size_t> order;map<string,string> overrides;
+ games.clear();groups.clear();current=0;statusText.clear();map<string,string> overrides;
  try{
   ifstream f(root+"/games.json");
   if(f){
-   // Preserve the author's order rather than sorting JSON keys.
    const auto doc=nlohmann::ordered_json::parse(f);
    if(!doc.is_object())throw runtime_error("Expected a folder map");
    for(auto it=doc.begin();it!=doc.end();++it){
     const auto& item=it.value();
     if(!item.is_object()){statusText="Check games.json  /  Invalid entry skipped";continue;}
     string key=folded(it.key());
-    order.emplace(key,order.size());
     if(item.contains("rom"))overrides.emplace(key,item.at("rom").is_string()?folded(item.at("rom").get<string>()):"");
    }
   }
- }catch(const exception&){order.clear();overrides.clear();statusText="Check games.json  /  Showing games alphabetically";}
- for(auto& system:children(root,true))for(const auto& p:platforms){
-  if(folded(system)!=p.folder)continue;
-  for(auto& title:children(root+"/"+system,true)){
-   string dir=system+"/"+title+"/",path=root+"/"+dir;
-   map<string,string> files;
-   for(auto& name:children(path,false))files.emplace(folded(name),name);
-   string rom=gameFile(p,title,files,overrides);
-   if(rom.empty())continue;
-   Game g{title,p.core,"native",dir+rom,""};
-   for(auto cover:{"cover.jpg","cover.jpeg","cover.png"})if(files.count(cover)){g.art=path+files.at(cover);break;}
-   games.push_back(g);
+ }catch(const exception&){overrides.clear();statusText="Check games.json  /  Using automatic ROM selection";}
+ const auto systems=children(root,true);
+ for(const auto& p:platforms){
+  int first=games.size();
+  for(const auto& system:systems){
+   if(folded(system)!=p.folder)continue;
+   for(auto& title:children(root+"/"+system,true)){
+    string dir=system+"/"+title+"/",path=root+"/"+dir;
+    map<string,string> files;
+    for(auto& name:children(path,false))files.emplace(folded(name),name);
+    string rom=gameFile(p,title,files,overrides);
+    if(rom.empty())continue;
+    Game g{title,p.core,"native",dir+rom,""};
+    for(auto cover:{"cover.jpg","cover.jpeg","cover.png"})if(files.count(cover)){g.art=path+files.at(cover);break;}
+    games.push_back(g);
+   }
   }
+  if(int(games.size())==first)continue;
+  sort(games.begin()+first,games.end(),[](const Game& a,const Game& b){
+   auto x=folded(a.title),y=folded(b.title);
+   return x==y?a.rom<b.rom:x<y;
+  });
+  groups.push_back({p.folder,p.label,p.system,first,int(games.size())-first});
  }
- auto rank=[&](const Game& g){string name=folded(g.title);auto i=order.find(name);
-  return make_tuple(i==order.end()?order.size():i->second,name,g.rom);};
- sort(games.begin(),games.end(),[&](const Game& a,const Game& b){return rank(a)<rank(b);});
  if(games.empty()&&statusText.empty())statusText="No games found  /  Add your games to the GAMES drive";
+ groups.push_back({"system","System","Tools & exit",int(games.size()),2});
  games.push_back({"RetroArch","retroarch","native","",""});games.push_back({"Return to OutRun Supreme","stock","native","",""});
 }
 int listing(){for(auto& g:games)cout<<g.title<<'|'<<g.core<<'|'<<g.res<<'|'<<g.rom<<'|'<<g.art<<'\n';return 0;}
 #ifdef LIST_ONLY
 int main(int argc,char** argv){
+ if(argc<3)return 2;
  catalog(argv[2]);
  if(string(argv[1])=="--status"){cout<<statusText<<endl;return 0;}
+ if(string(argv[1])=="--navigate" && argc==5){
+  selectGame(atoi(argv[3]));
+  for(char key:string(argv[4])){
+   if(key=='U'||key=='D')shiftCore(key=='U'?-1:1);
+   else if(key=='L'||key=='R')step(key=='L'?-1:1);
+   else return 2;
+  }
+  cout<<groups[current].index()<<endl;
+  return 0;
+ }
  return listing();
 }
 #endif
