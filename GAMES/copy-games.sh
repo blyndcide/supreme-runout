@@ -107,11 +107,24 @@ files() {
     copy 'burnout.iso' 'psp/Burnout Legends'
 
     # FinalBurn Neo
+    copy 'bigrun.zip' 'fbneo/Big Run'
+    copy 'f1en.zip' 'fbneo/F1 Exhaust Note'
+    copy 'fullthrl.zip' 'fbneo/Full Throttle'
+    copy 'hangon1.zip' 'fbneo/Hang-On'
+    copy 'hangonjr.zip' 'fbneo/Hang-On Jr'
+    copy 'hotchase.zip' 'fbneo/Hot Chase'
+    copy 'konamigt.zip' 'fbneo/Konami GT'
+    copy 'pdrift.zip' 'fbneo/Power Drift'
+    copy 'slipstrmh.zip' 'fbneo/Slip Stream'
+    copy 'shangon.zip' 'fbneo/Super Hang-On'
+    copy 'suzuka8h.zip' 'fbneo/Suzuka 8 Hours'
     copy 'outrun.zip' 'fbneo/Out Run (Rev B)'
     copy 'orunners.zip' 'fbneo/OutRunners (World)'
     copy 'radr.zip' 'fbneo/Rad Rally (World)'
 
     # MAME 2003
+    copy 'superchs.zip' 'mame2003/Super Chase - Criminal Termination'
+    copy 'wecleman.zip' 'mame2003/WEC Le Mans 24'
     copy 'chasehq.zip' 'mame2003/Chase H.Q'
     copy 'contcirc.zip' 'mame2003/Continental Circus'
     copy 'dblaxle.zip' 'mame2003/Double Axle'

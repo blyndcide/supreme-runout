@@ -61,6 +61,14 @@ You can add these files at any time. On every startup, the cabinet copies missin
 
 To play the factory games, select **Return to OutRun Supreme** or power off and remove the card.
 
+### PlayStation
+
+Use the wheel to steer and the shifter to move up and down in menus. On the default layout, **right orange** is Cross, **left orange** is Triangle and the **red shifter button** is Circle.
+
+**Reverse depends on the game.** In Gran Turismo and Gran Turismo 2, stop and hold **left orange**. In Driver, keep the **brake pedal** down after stopping. Games with their own control presets can use different buttons.
+
+### NAOMI
+
 - **Crazy Taxi NAOMI Service** — To enter service menu, Press Start at the startup white NAOMI logo.
   - **Move down** — Hold both orange buttons and tap the brake once per item.
   - **Select** — Release the controls and press Start in the System Menu. Inside **Game Test Mode**, hold both orange buttons and Start for two seconds (Test).
@@ -95,6 +103,10 @@ Use `{}` for automatic detection. If a folder contains multiple ZIPs, `rom` sele
 See [games.json](GAMES/games.json) for the full list of preconfigured games and their folder names.
 
 ### Arcade games
+
+On Linux, run `sh copy-games.sh` from the GAMES drive. Enter the folder containing your ZIPs and review the list before copying. Keep each arcade set zipped with its original filename.
+
+Press **left orange** to insert a coin. On two-speed games, push the shifter up for low and pull down for high. F1 Exhaust Note and OutRunners use separate downshift and upshift inputs. The **red shifter button** activates boost in Super Hang-On, Full Throttle and Super Chase, and sounds the horn in Big Run.
 
 - **Crazy Taxi (NAOMI):** Put the unmodified split set `crzytaxi.zip` in `dreamcast/Crazy Taxi (NAOMI)/` and `naomi.zip` in `bios/` on GAMES. Keep both zipped. This is the only supported NAOMI game. For Dreamcast, use `dreamcast/Crazy Taxi/crazytaxi.chd` instead.
 - **Double Axle:** Use one unmodified `dblaxle.zip` in `mame2003/Double Axle/`. The older 0.78 set can lack some sounds.

@@ -1,5 +1,13 @@
 # Supreme Runout changelog
 
+## 1.11
+
+- Updated artwork for all 107 presets using The Cover Project and LaunchBox. 101 games show both the front and back, and six show the front only.
+- Documented PlayStation reverse controls and arcade controls in the README.
+
+- Added analog steering presets and copy script support for Big Run, F1 Exhaust Note, Full Throttle, Hang-On, Hang-On Jr, Hot Chase, Konami GT, Power Drift, Slip Stream, Super Hang-On, Suzuka 8 Hours, Super Chase and WEC Le Mans 24.
+- Eight more arcade games now remember low or high gear when the shifter returns to center. High gear no longer activates Service in Power Drift or Slip Stream.
+
 ## 1.10
 
 - Adjusting the volume or muting audio during an attract game keeps the ten-minute rotation running.

@@ -9,6 +9,18 @@ with tempfile.TemporaryDirectory() as tmp:
     shutil.copy('GAMES/games.json', card)
     assert Path('GAMES/copy-games.sh').exists(), 'missing copier script'
     script = shutil.copy('GAMES/copy-games.sh', card)
+    racers = {
+        'bigrun': 'fbneo/Big Run', 'f1en': 'fbneo/F1 Exhaust Note',
+        'fullthrl': 'fbneo/Full Throttle', 'hangon1': 'fbneo/Hang-On',
+        'hangonjr': 'fbneo/Hang-On Jr', 'hotchase': 'fbneo/Hot Chase',
+        'konamigt': 'fbneo/Konami GT', 'pdrift': 'fbneo/Power Drift',
+        'slipstrmh': 'fbneo/Slip Stream', 'shangon': 'fbneo/Super Hang-On',
+        'suzuka8h': 'fbneo/Suzuka 8 Hours',
+        'superchs': 'mame2003/Super Chase - Criminal Termination',
+        'wecleman': 'mame2003/WEC Le Mans 24',
+    }
+    for game in racers:
+        (src / (game + '.zip')).write_text(game)
     for name in ['calspeed.z64', 'mk64.z64', 'sonicr.cdi', 'crazytaxi.chd', 'nested/fzerox.z64', 'Diddy Kong Racing.z64', 'daytona.cdi', 'Re-Volt (PS1).chd', 'namco51.zip', 'outrun.zip', 'random.zip']:
         (src / name).write_bytes(b'game')
     racing = 'Racing (USA) (En,Fr,Es).chd'
@@ -18,6 +30,26 @@ with tempfile.TemporaryDirectory() as tmp:
     def run():
         subprocess.run(['sh', script], input=f'{src}\ny\n\n', text=True, check=True)
     run()
+    for game, folder in racers.items():
+        assert (card / folder / (game + '.zip')).read_text() == game
+        core = 'FinalBurn Neo' if folder.startswith('fbneo/') else 'MAME 2003 (0.78)'
+        remap = Path('GAMES/ControlRemaps') / core / (game + '.rmp')
+        settings = dict(line.split(' = ') for line in remap.read_text().splitlines())
+        assert settings['input_player1_analog_dpad_mode'] == '"0"'
+        buttons = {'b': 2}  # Left orange inserts a coin.
+        if game == 'f1en':
+            buttons.update(up=10, down=11)
+        elif game not in ('shangon', 'hangon1', 'hangonjr', 'suzuka8h'):
+            buttons.update(up=14, down=15)
+        if game in ('shangon', 'fullthrl', 'bigrun'):
+            buttons['x'] = 0
+        if game == 'superchs':
+            buttons.update(l2=1, r2=0, x=9)
+        if game == 'wecleman':
+            buttons.update(l2=1, r2=-1, x=-1)
+        for key, value in buttons.items():
+            assert settings['input_player1_btn_' + key] == f'"{value}"', (game, key)
+    print('PASS 13 arcade ZIP destinations, analog wheel mode, shifters and buttons')
     for name in ['n64/California Speed/calspeed.z64', 'dreamcast/Sonic R/sonicr.cdi', 'n64/Mario Kart 64/mk64.z64', 'dreamcast/Crazy Taxi/crazytaxi.chd',
                  'fbneo/Out Run (Rev B)/outrun.zip', 'bios/scph5501.bin', 'bios/dc_boot.bin']:
         assert (card / name).is_file(), name

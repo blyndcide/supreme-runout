@@ -93,7 +93,7 @@ index b1efe9a..ffb582c 100644
  	PORT_DIPNAME( 0x08, 0x08, "Display Shift" )
  	PORT_DIPSETTING(	0x00, DEF_STR( Off ) )
 diff --git a/src/inptport.c b/src/inptport.c
-index a56ab61..a5211b9 100644
+index a56ab61..64b5648 100644
 --- a/src/inptport.c
 +++ b/src/inptport.c
 @@ -1956,6 +1956,23 @@ void update_analog_port(int port)
@@ -120,7 +120,7 @@ index a56ab61..a5211b9 100644
  	if (in->type & IPF_REVERSE) delta = -delta;
  
  	if (is_gun)
-@@ -2562,7 +2579,19 @@ int readinputport(int port)
+@@ -2562,7 +2579,23 @@ int readinputport(int port)
  		scale_analog_port(port);
  	}
  
@@ -134,6 +134,10 @@ index a56ab61..a5211b9 100644
 +            return (v & ~2) | (runout_high ? 2 : 0);
 +        if (port == 3 && (!strcmp(name,"contcirc") || !strcmp(name,"chasehq")))
 +            return (v & ~16) | (runout_high ? 0 : 16);
++        if (port == 0 && !strcmp(name,"wecleman"))
++            return (v & ~0x20) | (runout_high ? 0x20 : 0);
++        if (port == 1 && !strcmp(name,"superchs"))
++            return (v & ~0x2000) | (runout_high ? 0 : 0x2000);
 +        if (port == 2 && !strcmp(name,"dblaxle"))
 +            return (v & ~2) | (runout_high ? 2 : 0);
 +        return v;
