@@ -1,5 +1,9 @@
 # Supreme Runout changelog
 
+## Unreleased
+
+- Updated steering across all games with 0.60 center gain and a 2% wheel deadzone. Full lock and pedal response are unchanged.
+
 ## 1.11
 
 - Updated artwork for all 107 presets using The Cover Project and LaunchBox. 101 games show both the front and back, and six show the front only.

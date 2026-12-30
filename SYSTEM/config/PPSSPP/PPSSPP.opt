@@ -1,4 +1,3 @@
-ppsspp_analog_deadzone = "0.10"
 ppsspp_analog_is_circular = "disabled"
 ppsspp_auto_frameskip = "enabled"
 ppsspp_button_preference = "Cross"

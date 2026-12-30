@@ -1,6 +1,6 @@
 reicast_allow_service_buttons = "disabled"
 reicast_alpha_sorting = "per-strip (fast, least accurate)"
-reicast_analog_stick_deadzone = "15%"
+reicast_analog_stick_deadzone = "0%"
 reicast_anisotropic_filtering = "off"
 reicast_boot_to_bios = "disabled"
 reicast_broadcast = "NTSC"

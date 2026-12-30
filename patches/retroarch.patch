@@ -1,8 +1,17 @@
 diff --git a/configuration.c b/configuration.c
-index b7329ec..1d5f35c 100644
+index b7329ec..3cea314 100644
 --- a/configuration.c
 +++ b/configuration.c
-@@ -9502,7 +9502,7 @@ bool config_load_override(void *data)
+@@ -3865,6 +3865,8 @@ static struct config_float_setting *populate_settings_float(
+       return NULL;
+ 
+    count = config_float_rows_add(tmp, count, cap, settings);
++   SETTING_FLOAT("input_steering_center_gain", &settings->floats.input_steering_center_gain, true, 1.0f, false);
++   SETTING_FLOAT("input_steering_deadzone",    &settings->floats.input_steering_deadzone,    true, 0.0f, false);
+ #ifdef HAVE_MENU
+    SETTING_FLOAT("menu_footer_opacity",          &settings->floats.menu_footer_opacity,      true, DEFAULT_MENU_FOOTER_OPACITY, false);
+    SETTING_FLOAT("menu_header_opacity",          &settings->floats.menu_header_opacity,      true, DEFAULT_MENU_HEADER_OPACITY, false);
+@@ -9502,7 +9504,7 @@ bool config_load_override(void *data)
     const char *a = NULL;
     char core_path[PATH_MAX_LENGTH];
     char game_path[PATH_MAX_LENGTH];
@@ -11,7 +20,7 @@ index b7329ec..1d5f35c 100644
     char config_directory[DIR_MAX_LENGTH];
     bool should_append                     = false;
     rarch_system_info_t *sys_info          = (rarch_system_info_t*)data;
-@@ -9515,7 +9515,7 @@ bool config_load_override(void *data)
+@@ -9515,7 +9517,7 @@ bool config_load_override(void *data)
  
     core_path[0]        = '\0';
     game_path[0]        = '\0';
@@ -20,7 +29,7 @@ index b7329ec..1d5f35c 100644
     config_directory[0] = '\0';
  
     path_clear(RARCH_PATH_CONFIG_OVERRIDE);
-@@ -9529,26 +9529,12 @@ bool config_load_override(void *data)
+@@ -9529,26 +9531,12 @@ bool config_load_override(void *data)
           sizeof(config_directory),
           APPLICATION_SPECIAL_DIRECTORY_CONFIG);
  
@@ -50,7 +59,7 @@ index b7329ec..1d5f35c 100644
     }
  
     fill_pathname_join_special_ext(core_path,
-@@ -9586,30 +9572,6 @@ bool config_load_override(void *data)
+@@ -9586,30 +9574,6 @@ bool config_load_override(void *data)
  
     if (has_content)
     {
@@ -81,7 +90,7 @@ index b7329ec..1d5f35c 100644
        /* per-game overrides */
        /* Create a new config file from game_path */
        if (path_is_valid(game_path))
-@@ -9810,15 +9772,7 @@ bool config_unload_override(void)
+@@ -9810,15 +9774,7 @@ bool config_unload_override(void)
  /**
   * config_load_remap:
   *
@@ -98,7 +107,7 @@ index b7329ec..1d5f35c 100644
   */
  bool config_load_remap(const char *directory_input_remapping,
        void *data)
-@@ -9827,8 +9781,8 @@ bool config_load_remap(const char *directory_input_remapping,
+@@ -9827,8 +9783,8 @@ bool config_load_remap(const char *directory_input_remapping,
     char core_path[PATH_MAX_LENGTH];
     /* final path for game-specific configuration (prefix+suffix) */
     char game_path[PATH_MAX_LENGTH];
@@ -109,7 +118,7 @@ index b7329ec..1d5f35c 100644
     char remap_path[PATH_MAX_LENGTH];
  
     config_file_t *new_conf                = NULL;
-@@ -9849,7 +9803,6 @@ bool config_load_remap(const char *directory_input_remapping,
+@@ -9849,7 +9805,6 @@ bool config_load_remap(const char *directory_input_remapping,
  
     core_path[0]    = '\0';
     game_path[0]    = '\0';
@@ -117,7 +126,7 @@ index b7329ec..1d5f35c 100644
  
     strlcpy(remap_path, core_name, sizeof(remap_path));
  
-@@ -9866,85 +9819,40 @@ bool config_load_remap(const char *directory_input_remapping,
+@@ -9866,85 +9821,40 @@ bool config_load_remap(const char *directory_input_remapping,
        }
     }
  
@@ -232,7 +241,7 @@ index b7329ec..1d5f35c 100644
     if (notification_show_remap_load)
     {
        char msg[128];
-@@ -11791,7 +11699,7 @@ int8_t config_save_overrides(enum override_type type,
+@@ -11791,7 +11701,7 @@ int8_t config_save_overrides(enum override_type type,
      * > Cannot save a per-game or per-content-directory
      *   override if we have no content */
     if (   (!core_name || !*core_name)
@@ -241,7 +250,7 @@ index b7329ec..1d5f35c 100644
        return false;
  
     settings = (settings_t*)calloc(1, sizeof(settings_t));
-@@ -11828,9 +11736,8 @@ int8_t config_save_overrides(enum override_type type,
+@@ -11828,9 +11738,8 @@ int8_t config_save_overrides(enum override_type type,
     }
  
     /* Get base config directory */
@@ -253,6 +262,19 @@ index b7329ec..1d5f35c 100644
  
     fill_pathname_join_special(override_directory,
        config_directory, core_name,
+diff --git a/configuration.h b/configuration.h
+index 173538d..554a108 100644
+--- a/configuration.h
++++ b/configuration.h
+@@ -709,6 +709,8 @@ typedef struct settings
+       float input_analog_outer_deadzone;
+       float input_analog_anti_deadzone;
+       float input_analog_response_curve;
++      float input_steering_center_gain;
++      float input_steering_deadzone;
+       float input_axis_threshold;
+       float input_analog_sensitivity;
+       float input_sensor_accelerometer_sensitivity;
 diff --git a/gfx/drivers_context/mali_fbdev_ctx.c b/gfx/drivers_context/mali_fbdev_ctx.c
 index 4a512ea..4c80276 100644
 --- a/gfx/drivers_context/mali_fbdev_ctx.c
@@ -451,6 +473,70 @@ index 4a512ea..4c80276 100644
 -};
 +};
 \ No newline at end of file
+diff --git a/input/drivers_joypad/udev_joypad.c b/input/drivers_joypad/udev_joypad.c
+index 8ef1819..7e6b016 100644
+--- a/input/drivers_joypad/udev_joypad.c
++++ b/input/drivers_joypad/udev_joypad.c
+@@ -833,6 +833,38 @@ static INLINE int16_t udev_compute_axis(const struct input_absinfo *info, int va
+    return axis;
+ }
+ 
++/* Shape the cabinet wheel once per report, before both joypad read paths.
++ * Keep other controllers, the pedals and digital buttons linear. */
++static int16_t runout_axis(const char *name, unsigned code, int16_t value)
++{
++   const settings_t *settings;
++   float gain, deadzone, x, remaining;
++   int result;
++
++   if (code != ABS_X || strcmp(name, "bte_controller") != 0)
++      return value;
++
++   settings = config_get_ptr();
++   gain     = settings->floats.input_steering_center_gain;
++   deadzone = settings->floats.input_steering_deadzone;
++   if (!(gain >= 0.0f && gain <= 1.0f))
++      gain = 1.0f;
++   if (!(deadzone >= 0.0f && deadzone <= 0.5f))
++      deadzone = 0.0f;
++   if (gain == 1.0f && deadzone == 0.0f)
++      return value;
++
++   x = (float)abs(value) / 32767.0f;
++   if (x <= deadzone)
++      return 0;
++   x = (x - deadzone) / (1.0f - deadzone);
++   /* Initial slope = gain. Meet linear steering smoothly at full lock. */
++   remaining = 1.0f - x;
++   x *= 1.0f - (1.0f - gain) * remaining * remaining;
++   result = (int)(x * 32767.0f + 0.5f);
++   return value < 0 ? -result : result;
++}
++
+ static int udev_find_vacant_pad(void)
+ {
+    int i;
+@@ -1365,7 +1397,8 @@ static int udev_add_pad(struct udev_device *dev, unsigned p, int fd, const char
+             continue;
+          if (abs->maximum > abs->minimum)
+          {
+-            pad->axes[axes]   = udev_compute_axis(abs, abs->value);
++            pad->axes[axes] = runout_axis(pad->ident, i,
++                  udev_compute_axis(abs, abs->value));
+             /* Deal with analog triggers that report -32767 to 32767
+                by testing if the axis initial value is negative, allowing for
+                for some slop (1300 =~ 4%) in an axis centred around 0.
+@@ -1805,8 +1838,8 @@ static void udev_joypad_poll(void)
+                      default:
+                         {
+                            unsigned axis   = pad->axes_bind[code];
+-                           pad->axes[axis] = udev_compute_axis(
+-                                 &pad->absinfo[axis], value);
++                           pad->axes[axis] = runout_axis(pad->ident, code,
++                                 udev_compute_axis(&pad->absinfo[axis], value));
+                            /* A pad opened before its first report reads
+                             * every axis at minimum; a centred first
+                             * report means a stick, not a trigger. */
 diff --git a/menu/menu_displaylist.c b/menu/menu_displaylist.c
 index f9519d0..a586e58 100644
 --- a/menu/menu_displaylist.c

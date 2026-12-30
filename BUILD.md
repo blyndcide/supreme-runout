@@ -77,6 +77,14 @@ Use an ARM hard-float toolchain (tested with GCC 8.3), SDL2, SDL2_image, SDL2_tt
 
 `make cabinet` builds `build/menu`, `build/demo`, `build/volkeys` and `build/first-boot`. Review and copy them to `runtime/sdl/menu`, `runtime/sdl/demo`, `runtime/volkeys` and `runtime/first-boot` before updating the manifest. Supply a licensed TrueType font as `runtime/sdl/menu.ttf` (tested with DejaVu Sans Condensed).
 
+### Steering
+
+The RetroArch udev patch shapes only the cabinet's `bte_controller` wheel (`ABS_X`) at device open and on each report. The selector and attract watcher still read raw input.
+
+`SYSTEM/retroarch.cfg` sets `input_steering_deadzone = "0.020000"` and `input_steering_center_gain = "0.600000"`. After removing the deadzone and rescaling the remaining travel to 0–1, the output magnitude is `x * (1 - (1 - gain) * (1 - x)^2)`. Both directions reach full lock. Keep the frontend stick response linear and additional core deadzones at zero to avoid stacking adjustments.
+
+For linear steering in one game, add `input_steering_center_gain = "1.000000"` to its existing `GAMES/GameOverrides/<core>/<ROM stem>.cfg`. Set `input_steering_deadzone = "0.000000"` there to remove the wheel deadzone too.
+
 ### Attract mode
 
 The boot script sources `sdl/frontend.sh` in its own shell so it can restore the stock system after the selector returns. The selector writes a launch request to `/run/openroad-launch` and exits with code 11. The shell reads the four pipe-separated fields as data. The catalog excludes pipes and newlines from filenames. The launcher uses `exec` to replace itself with RetroArch. Manual launches run without the attract mode helper.
