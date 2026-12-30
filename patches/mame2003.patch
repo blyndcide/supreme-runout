@@ -92,6 +92,28 @@ index b1efe9a..ffb582c 100644
  	PORT_BIT( 0x04, IP_ACTIVE_LOW, IPT_UNUSED )
  	PORT_DIPNAME( 0x08, 0x08, "Display Shift" )
  	PORT_DIPSETTING(	0x00, DEF_STR( Off ) )
+diff --git a/src/drivers/wgp.c b/src/drivers/wgp.c
+index 7f66e7f..1af700b 100644
+--- a/src/drivers/wgp.c
++++ b/src/drivers/wgp.c
+@@ -839,7 +839,7 @@ INPUT_PORTS_START( wgp )
+ 	PORT_BIT( 0x02, IP_ACTIVE_HIGH, IPT_JOYSTICK_RIGHT | IPF_4WAY | IPF_PLAYER1 )
+ 	PORT_BIT( 0x04, IP_ACTIVE_HIGH, IPT_JOYSTICK_UP    | IPF_4WAY | IPF_PLAYER1 )
+ 	PORT_BIT( 0x08, IP_ACTIVE_HIGH, IPT_JOYSTICK_DOWN  | IPF_4WAY | IPF_PLAYER1 )
+-	PORT_DIPNAME( 0x10, 0x10, "Steering type" )
++	PORT_DIPNAME( 0x10, 0x00, "Steering type" )
+ 	PORT_DIPSETTING(    0x10, "Digital" )
+ 	PORT_DIPSETTING(    0x00, "Analogue" )
+ 	PORT_BIT( 0x40, IP_ACTIVE_HIGH, IPT_BUTTON1 | IPF_PLAYER1 )	/* accel */
+@@ -854,7 +854,7 @@ INPUT_PORTS_START( wgp )
+ //	PORT_ANALOG( 0xff, 0x00, IPT_AD_STICK_Y | IPF_REVERSE | IPF_PLAYER1, 20, 25, 0, 0xff)
+ 
+ 	PORT_START	/* steer */
+-	PORT_ANALOG( 0xff, 0x80, IPT_AD_STICK_X | IPF_REVERSE | IPF_PLAYER1, 20, 25, 0, 0xff)
++	PORT_ANALOG( 0xff, 0x80, IPT_AD_STICK_X | IPF_REVERSE | IPF_PLAYER1, 100, 25, 0, 0xff)
+ 
+ //	PORT_START	/* steer offset */
+ 
 diff --git a/src/inptport.c b/src/inptport.c
 index a56ab61..64b5648 100644
 --- a/src/inptport.c
@@ -146,7 +168,7 @@ index a56ab61..64b5648 100644
  
  READ_HANDLER( input_port_0_r ) { return readinputport(0); }
 diff --git a/src/mame2003/mame2003.c b/src/mame2003/mame2003.c
-index c1d73ca..673cdbc 100644
+index c1d73ca..0cc09c6 100644
 --- a/src/mame2003/mame2003.c
 +++ b/src/mame2003/mame2003.c
 @@ -10,6 +10,47 @@
@@ -206,20 +228,21 @@ index c1d73ca..673cdbc 100644
     info->valid_extensions = "zip";
     info->need_fullpath = true;
     info->block_extract = true;
-@@ -299,10 +340,12 @@ static char *mame2003_strdup(const char *src)
+@@ -299,10 +340,13 @@ static char *mame2003_strdup(const char *src)
    return dst;
  }
  
 +int runout_high;
++static int spy_gear, spy_shift;
  bool retro_load_game(const struct retro_game_info *game)
  {
    int              driverIndex    = 0;
    char             *driver_lookup = NULL;
-+  runout_high = 0;
++  runout_high = spy_gear = spy_shift = 0;
  
    if(string_is_empty(game->path))
    {
-@@ -395,14 +438,17 @@ bool retro_load_game(const struct retro_game_info *game)
+@@ -395,14 +439,17 @@ bool retro_load_game(const struct retro_game_info *game)
  
    environ_cb(RETRO_ENVIRONMENT_SET_INPUT_DESCRIPTORS, desc);
  
@@ -234,11 +257,11 @@ index c1d73ca..673cdbc 100644
  
  void retro_reset (void)
  {
-+    runout_high = 0;
++    runout_high = spy_gear = spy_shift = 0;
      machine_reset(); /* use internal core function */
  }
  
-@@ -445,6 +491,10 @@ void mame_pause(bool pause)
+@@ -445,6 +492,10 @@ void mame_pause(bool pause)
  
  extern uint8_t frameskip_counter;
  
@@ -249,16 +272,26 @@ index c1d73ca..673cdbc 100644
  void retro_run (void)
  {
  	int i;
-@@ -558,6 +608,8 @@ void retro_run (void)
+@@ -558,6 +609,18 @@ void retro_run (void)
          retroJsState[20 + offset] = analogjoy[i][3] < -0x4000 ? 1 : 0;
  	    }
    }
 +   if (!!retroJsState[15] != !!retroJsState[14]) runout_high = !!retroJsState[15];
++   /* Spy Hunter II expects one of three gear contacts to stay closed. */
++   if (!strcmp(game_driver->name, "spyhunt2")) {
++      int shift = !!retroJsState[15] - !!retroJsState[14];
++      if (shift != spy_shift && spy_gear + shift >= 0 && spy_gear + shift <= 2)
++         spy_gear += shift;
++      spy_shift = shift;
++      retroJsState[10] = spy_gear == 0;
++      retroJsState[11] = spy_gear == 1;
++      retroJsState[12] = spy_gear == 2;
++   }
 +   runout_frame(retro_audio_buff_active,retro_audio_buff_occupancy);
     mame_frame();
    if(frameskip_counter <= 11)
      frameskip_counter++;
-@@ -573,6 +625,7 @@ void retro_run (void)
+@@ -573,6 +636,7 @@ void retro_run (void)
  
  void retro_unload_game(void)
  {
@@ -266,7 +299,7 @@ index c1d73ca..673cdbc 100644
      mame_done();
  
      /* Free the path/filename strings we allocated in retro_load_game().
-@@ -959,6 +1012,8 @@ void osd_analogjoy_read(int player,int analog_axis[MAX_ANALOG_AXES], InputCode a
+@@ -959,6 +1023,8 @@ void osd_analogjoy_read(int player,int analog_axis[MAX_ANALOG_AXES], InputCode a
      {
          if (analogjoy[player][i])
              analog_axis[i] = convert_analog_scale(analogjoy[player][i]);

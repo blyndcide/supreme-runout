@@ -9,7 +9,7 @@ Play arcade and console racing games on the **Arcade1Up OutRun Supreme** with th
 ## Quick start
 
 1. **[Download the SD card image](https://github.com/blyndcide/supreme-runout/releases/download/v1.10/supreme-runout.img.zip)** or [build it yourself](BUILD.md). **Flashing erases the card.** Back up anything you want to keep. Extract the ZIP, then flash `supreme-runout.img` to a 2 GB to 512 GB card with [balenaEtcher](https://etcher.balena.io/). Verify the write. If Windows asks to format `SYSTEM`, **cancel**.
-2. **Let the cabinet expand the card.** `GAMES` starts with about 495 MiB free. You can add games that fit now. Safely eject the card, insert it with the cabinet off and power on. The cabinet expands `GAMES` to use the remaining space and keeps any games you added. Leave it on until setup finishes. Restart only if prompted.
+2. **Let the cabinet expand the card.** `GAMES` starts with about 487 MiB free. You can add games that fit now. Safely eject the card, insert it with the cabinet off and power on. The cabinet expands `GAMES` to use the remaining space and keeps any games you added. Leave it on until setup finishes. Restart only if prompted.
 3. **Add your games.** Once the selector appears, power off before moving the card back to your computer. Open `GAMES` and put each ROM in its matching folder. The game folders are already there.
 4. **Play.** Safely eject the card and insert it with the cabinet powered off. Move the **shifter** up or down to choose a core. Turn the **wheel** to choose a game, then press **Start** or step on the gas.
 
@@ -42,7 +42,8 @@ You can add these files at any time. On every startup, the cabinet copies missin
 | --- | --- |
 | `GAMES/bios/scph5501.bin` | US PlayStation BIOS (NTSC-U). |
 | `GAMES/bios/scph5502.bin` | European PlayStation BIOS (PAL). |
-| `GAMES/bios/naomi.zip` | Required for Crazy Taxi (NAOMI). |
+| `GAMES/bios/naomi.zip` | Required for Crazy Taxi and Jambo! Safari on NAOMI. |
+| `GAMES/bios/awbios.zip` | Atomiswave BIOS for Faster Than Speed and Maximum Speed. |
 | `GAMES/bios/dc_boot.bin` | **Required for Sonic R.** Optional for most other Dreamcast games, but recommended for best compatibility. Without this file, Flycast Lite uses its built-in ReIOS replacement. |
 
 ## To customise a games controls
@@ -67,6 +68,14 @@ Use the wheel to steer and the shifter to move up and down in menus. On the defa
 
 **Reverse depends on the game.** In Gran Turismo and Gran Turismo 2, stop and hold **left orange**. In Driver, keep the **brake pedal** down after stopping. Games with their own control presets can use different buttons.
 
+### Games for cabinet testing
+
+The additional 46 Nintendo 64 games use the standard N64 wheel and pedal mapping. Individual controls and performance still need testing. Jambo! Safari (NAOMI), Faster Than Speed and Maximum Speed (Atomiswave) use Flycast Lite. Keep their ZIPs intact in the matching `dreamcast` folders. Press left orange for a coin and Start to play. Use right orange for boost in Faster Than Speed.
+
+Expand the card before copying the full set. To hide a game, remove its ROM from the card. You can leave its cover in place.
+
+**MAME 2003 test games** — Use left orange for a coin. In Super Off Road and Championship Sprint, turning the wheel farther turns the vehicle faster. Center the wheel to stop turning. In Super Off Road use the red shifter button or right orange for nitro. In Spy Hunter II, pull down to shift up one gear and push up to shift down. World Grand Prix uses analog steering and digital gas and brake.
+
 ### NAOMI
 
 - **Crazy Taxi NAOMI Service** — To enter service menu, Press Start at the startup white NAOMI logo.
@@ -78,7 +87,7 @@ Use the wheel to steer and the shifter to move up and down in menus. On the defa
 
 | ROM folder | System | Emulator folder in `ControlRemaps` and `GameOverrides` |
 | --- | --- | --- |
-| `dreamcast` | Dreamcast and Crazy Taxi (NAOMI) | `FlycastLite` |
+| `dreamcast` | Dreamcast, NAOMI and Atomiswave | `FlycastLite` |
 | `n64` | Nintendo 64 | `Mupen64Plus-Next` |
 | `ps1` | PlayStation | `PCSX-ReARMed` |
 | `psp` | PSP | `PPSSPP` |
@@ -110,7 +119,7 @@ On Linux, run `sh copy-games.sh` from the GAMES drive. Enter the folder containi
 
 Press **left orange** to insert a coin. On two-speed games, push the shifter up for low and pull down for high. F1 Exhaust Note and OutRunners use separate downshift and upshift inputs. The **red shifter button** activates boost in Super Hang-On, Full Throttle and Super Chase, and sounds the horn in Big Run.
 
-- **Crazy Taxi (NAOMI):** Put the unmodified split set `crzytaxi.zip` in `dreamcast/Crazy Taxi (NAOMI)/` and `naomi.zip` in `bios/` on GAMES. Keep both zipped. This is the only supported NAOMI game. For Dreamcast, use `dreamcast/Crazy Taxi/crazytaxi.chd` instead.
+- **Crazy Taxi (NAOMI):** Put the unmodified split set `crzytaxi.zip` in `dreamcast/Crazy Taxi (NAOMI)/` and `naomi.zip` in `bios/` on GAMES. Keep both zipped. For Dreamcast, use `dreamcast/Crazy Taxi/crazytaxi.chd` instead.
 - **Double Axle:** Use one unmodified `dblaxle.zip` in `mame2003/Double Axle/`. The older 0.78 set can lack some sounds.
 - **Pole Position I and II:** For split sets, keep `polepos1.zip` beside the selected game ZIP.
 

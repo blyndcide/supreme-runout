@@ -23,6 +23,11 @@ with tempfile.TemporaryDirectory() as tmp:
         (src / (game + '.zip')).write_text(game)
     for name in ['calspeed.z64', 'mk64.z64', 'sonicr.cdi', 'crazytaxi.chd', 'nested/fzerox.z64', 'Diddy Kong Racing.z64', 'daytona.cdi', 'Re-Volt (PS1).chd', 'namco51.zip', 'outrun.zip', 'random.zip']:
         (src / name).write_bytes(b'game')
+    trial = {'offroad.zip': 'mame2003/Super Off Road', 'csprint.zip': 'mame2003/Championship Sprint',
+             'spyhunt2.zip': 'mame2003/Spy Hunter II', 'wgp.zip': 'mame2003/World Grand Prix',
+             'Wave Race 64.z64': 'n64/Wave Race 64', 'Hydro Thunder.z64': 'n64/Hydro Thunder (N64)'}
+    for f in trial:
+        (src / f).write_text(f)
     racing = 'Racing (USA) (En,Fr,Es).chd'
     (src / racing).write_bytes(b'game')
     (src / 'scph5501.bin').write_bytes(bytes(524288))
@@ -30,6 +35,11 @@ with tempfile.TemporaryDirectory() as tmp:
     def run():
         subprocess.run(['sh', script], input=f'{src}\ny\n\n', text=True, check=True)
     run()
+    for f, folder in trial.items():
+        assert (card / folder / f).read_text() == f
+        if f.endswith('.zip'):
+            remap = Path('GAMES/ControlRemaps/MAME 2003 (0.78)') / (Path(f).stem + '.rmp')
+            assert 'input_player1_btn_b = "2"' in remap.read_text()
     for game, folder in racers.items():
         assert (card / folder / (game + '.zip')).read_text() == game
         core = 'FinalBurn Neo' if folder.startswith('fbneo/') else 'MAME 2003 (0.78)'

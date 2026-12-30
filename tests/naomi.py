@@ -18,7 +18,9 @@ with tempfile.TemporaryDirectory() as tmp:
     src.mkdir()
     copier = shutil.copy('GAMES/copy-games.sh', card)
     shutil.copy('GAMES/games.json', card)
-    for file in ('crzytaxi.zip', 'naomi.zip', 'unrelated.zip'):
+    extras = {'jambo.zip': 'Jambo! Safari (NAOMI)', 'ftspeed.zip': 'Faster Than Speed (Atomiswave)',
+              'maxspeed.zip': 'Maximum Speed (Atomiswave)'}
+    for file in ('crzytaxi.zip', 'naomi.zip', 'awbios.zip', 'unrelated.zip', *extras):
         (src / file).write_bytes(b'PK-test')
     sp.run(['sh', copier], input=f'{src}\ny\n\n', text=True, check=True, stdout=sp.PIPE)
     assert (card / rom).is_file(), 'NAOMI game not copied'
@@ -30,7 +32,9 @@ with tempfile.TemporaryDirectory() as tmp:
     for _ in range(2):
         sp.run(['sh', 'SYSTEM/sdl/bios.sh', root], check=True)
         assert (dc / 'naomi.zip').read_bytes() == b'PK-test'
-        (card / 'bios/naomi.zip').write_bytes(b'PK-changed')
+        assert (dc / 'awbios.zip').read_bytes() == b'PK-test'
+        for bios in ('naomi.zip', 'awbios.zip'):
+            (card / 'bios' / bios).write_bytes(b'PK-changed')
     shutil.copy('SYSTEM/flycast-lite/lite.cfg', lite)
     (lite / 'flycast_libretro.so').touch()
     shutil.copytree('SYSTEM/config/FlycastLite', root / 'config/FlycastLite')
@@ -44,6 +48,12 @@ with tempfile.TemporaryDirectory() as tmp:
     assert pool == str(lite / 'shader-pool') and boot == str(lite / 'taxi-boot.v1')
     assert cold == str(lite / 'taxi-cold.v1') and args.endswith(str(card / rom))
     assert '640x480' in (root / 'naomi-640x480.opt').read_text()
+    for archive, title in extras.items():
+        path = f'dreamcast/{title}/{archive}'
+        assert (card / path).is_file()
+        assert launch(path)[:3] == [pool, '', '']
+        remap = Path('GAMES/ControlRemaps/FlycastLite') / (Path(archive).stem + '.rmp')
+        assert 'input_player1_btn_b = "2"' in remap.read_text()
     (card / 'dreamcast/other.chd').touch()
     assert launch('dreamcast/other.chd')[:3] == [pool, '', '']
 cache = Path('runtime/flycast-lite/shader-pool')

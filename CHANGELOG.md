@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Added Super Off Road, Championship Sprint, Spy Hunter II and World Grand Prix for testing. Enabled analog steering in World Grand Prix and sequential shifting in Spy Hunter II.
+- Added 46 N64 games, Jambo! Safari on NAOMI and two Atomiswave racers for cabinet testing. Added artwork, copier entries and Atomiswave BIOS import.
+
 - Added a sidebar with an icon for each core. Shift up or down to switch cores and turn the wheel to browse games. Both lists are alphabetical. RetroArch and Return to OutRun Supreme are under System.
 - The loading screen now shows how to exit and remap controls with animated cabinet buttons.
 - Enlarged the cover area from 642 × 586 to 1,000 × 752 pixels and rebuilt all 107 covers from the original scans.

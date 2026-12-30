@@ -34,7 +34,7 @@ struct Platform {string folder,core,label,system;vector<string> formats;};
 // attract mode can still sample the entire flat catalog with equal odds.
 const Platform platforms[]={
  {"fbneo","fbneo","FinalBurn Neo","Arcade",{"zip","7z"}},
- {"dreamcast","flycast-lite","Flycast Lite","Dreamcast / NAOMI",{"m3u","gdi","cue","chd","cdi","zip"}},
+ {"dreamcast","flycast-lite","Flycast Lite","DC / NAOMI / AW",{"m3u","gdi","cue","chd","cdi","zip"}},
  {"mame2003","mame2003","MAME 2003","Arcade",{"zip"}},
  {"n64","mupen64plus_next","Mupen64Plus-Next","Nintendo 64",{"z64","n64","v64","ndd","bin"}},
  {"ps1","pcsx_rearmed","PCSX-ReARMed","PlayStation",{"m3u","cue","ccd","toc","chd","pbp","iso","img","mdf","cbn","bin"}},
