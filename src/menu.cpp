@@ -171,7 +171,7 @@ enum Press { Music=1, Back=2, Start=4 };
 struct HintButton {int x,y;Press action;};
 static constexpr HintButton buttons[]={
  {exitCenter-spacing,550,Music},{exitCenter+spacing,550,Back},
- {remapCenter-spacing,562,Start},{remapCenter+spacing,509,Music}
+ {remapCenter-spacing,562,Start},{remapCenter+spacing,521,Music}
 };
 static void notes(int x,int y){
  for(int i=0;i<34;i++)box(x+i,y-i*12/34,1,12,white);
@@ -242,10 +242,10 @@ static void loading(){
   for(int x:{c-214,c+214})for(int y:{375,677})disc(x,y,27,panel);
   box(c-214,348,428,356,panel);box(c-241,375,482,302,panel);
   int music=exit?l:r,other=exit?r:l;
-  int top=exit?377:363;
-  if(exit){notes(music-36,top);notes(music+6,top+20);}else notes(music-12,top);
+  int top=exit?377:361;
+  notes(music-36,top);notes(music+6,top+10);
   if(exit)backArrows(other);else text("START",other,678,170,38,white);
-  int mid=exit?550:534;box(c-12,mid-2,24,5,white);box(c-2,mid-12,5,25,white);
+  int mid=exit?550:542;box(c-12,mid-2,24,5,white);box(c-2,mid-12,5,25,white);
   text("HOLD",music,739,195,40,white);text(exit?"TAP TWICE":"PRESS",other,739,214,40,white);
   text("YELLOW MUSIC",music,780,202,28,0xffd42b);
   text(exit?"LEFT ORANGE":"GREEN START",other,780,198,28,exit?0xff8b38:0x48ea72);
