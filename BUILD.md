@@ -50,7 +50,7 @@ The image builder assembles prebuilt ARM binaries. To update the runtime, stage 
 
 For a separate test output, `make compact` uses the same layout and writes `build/supreme-runout-compact.img`. For the older 28,000 MiB layout on cards of at least 32 GB, `make fixed` writes `build/supreme-runout-fixed.img` without automatic expansion.
 
-The 1,540 MiB image targets 2 GB through 512 GB cards. Flashing erases the card. Verify the flash and optionally add up to about 510 MiB of games before the first boot. Safely eject the card and insert it with the cabinet off. Keep power on during setup. Wait for the selector or follow the restart message. Power off before moving the card back to the PC to add more games. If setup pauses, check the card and back up any files before attempting repairs.
+The 1,540 MiB image targets 2 GB through 512 GB cards. Flashing erases the card. Verify the flash and optionally add up to about 495 MiB of games before the first boot. Safely eject the card and insert it with the cabinet off. Keep power on during setup. Wait for the selector or follow the restart message. Power off before moving the card back to the PC to add more games. If setup pauses, check the card and back up any files before attempting repairs.
 
 Only the compact build includes `GAMES/INSERT IN CABINET TO EXPAND STORAGE.txt`. Deleting it has no effect on expansion. After setup, the first writable mount removes the notice if it still matches the copy on SYSTEM. User edits are preserved.
 

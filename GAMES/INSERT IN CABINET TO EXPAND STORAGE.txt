@@ -1,6 +1,6 @@
 Welcome to Supreme Runout!
 
-GAMES starts with about 510 MiB free. The first time you turn on your
+GAMES starts with about 495 MiB free. The first time you turn on your
 OutRun Supreme cabinet with this card inserted, GAMES will expand to
 use the rest of the card. Any games you add now will stay in place.
 

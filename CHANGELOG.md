@@ -3,6 +3,8 @@
 ## Unreleased
 
 - Added a sidebar with an icon for each core. Shift up or down to switch cores and turn the wheel to browse games. Both lists are alphabetical. RetroArch and Return to OutRun Supreme are under System.
+- The loading screen now shows how to exit and remap controls with animated cabinet buttons.
+- Enlarged the cover area from 642 × 586 to 1,000 × 752 pixels and rebuilt all 107 covers from the original scans.
 - Updated steering across all games with 0.60 center gain and a 2% wheel deadzone. Full lock and pedal response are unchanged.
 
 ## 1.11
