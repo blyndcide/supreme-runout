@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- RetroArch releases a duplicate cartridge buffer after loading an N64 game. The buffer held 4 to 32 MiB for the configured titles.
 - Fixed distant scenery hiding the road in South Park Rally on Nintendo 64.
 - Added an optional offline checker for the 25 standalone FBNeo and MAME 2003 ZIPs.
 - Added an animated startup screen, a 1280 × 1024 game selector with cover transitions, clearer first-boot progress and a live input check under System.

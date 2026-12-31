@@ -826,3 +826,69 @@ index f9519d0..a586e58 100644
           }
           break;
        case DISPLAYLIST_SUBSYSTEM_SETTINGS_LIST:
+diff --git a/tasks/task_content.c b/tasks/task_content.c
+index 16732d7..cdaf9a4 100644
+--- a/tasks/task_content.c
++++ b/tasks/task_content.c
+@@ -1919,6 +1919,23 @@
+    return special;
+ }
+ 
++#ifdef HAVE_RUNAHEAD
++/* The cabinet Mupen core copies the ROM into emulated cartridge memory
++ * during retro_load_game(). A hardware context cannot be used by the
++ * second run-ahead instance. Leave explicit run-ahead requests alone. */
++static bool runout_release_n64_rom(const char *path)
++{
++   const char *name     = getenv("RUNOUT_N64_GAME");
++   const char *core     = path_get(RARCH_PATH_CORE);
++   settings_t *settings = config_get_ptr();
++   return !string_is_empty(name) && !string_is_empty(path)
++         && !string_is_empty(core) && settings
++         && !settings->bools.run_ahead_enabled
++         && string_is_equal(path_basename(core), "mupen64plus_next_libretro.so")
++         && string_is_equal(path_basename(path), name);
++}
++#endif
++
+ static void content_file_set_attributes(
+       struct string_list *content,
+       const struct retro_subsystem_info *special,
+@@ -1960,13 +1977,11 @@
+             & CONTENT_ST_FLAG_CORE_DOES_NOT_NEED_CONTENT))
+          attr.i |= BLCK_REQUIRED;
+ 
+-      /* If runahead is supported and we are not using
+-       * subsystems, content data buffer must *always*
+-       * be persistent, since user may toggle second
+-       * instance runahead at any time (and secondary
+-       * core initialisation requires valid data) */
+ #if defined(HAVE_RUNAHEAD)
+-      attr.i |= BLCK_PERSISTENT;
++      /* Second-instance run-ahead normally keeps the content. A core's
++       * explicit persistent_data request still takes precedence below. */
++      if (!runout_release_n64_rom(content_path))
++         attr.i |= BLCK_PERSISTENT;
+ #endif
+ 
+       if (!content_path || !*content_path)
+@@ -2016,6 +2031,19 @@
+          ret = content_file_load(p_content, content, content_ctx,
+                error_enum, err_string, special);
+ 
++#ifdef HAVE_RUNAHEAD
++         /* Drop the secondary loader's shallow clone before freeing the
++          * transient ROM. A later toggle can use single-instance mode. */
++         if (!special && file_list->entries[0].data &&
++               !file_list->entries[0].persistent_data)
++         {
++            runahead_set_load_content_info(runloop_state_get_ptr(), NULL);
++            file_list->game_info[0].data     = NULL;
++            file_list->game_info[0].size     = 0;
++            file_list->game_info_ext[0].data = NULL;
++            file_list->game_info_ext[0].size = 0;
++         }
++#endif
+          content_file_list_free_transient_data(p_content->content_list);
+ #ifdef CORE_INSTANCE_HAVE_CONSOLES
+          /* consoles 1+ read their ROMs as console 0 did, with the core's

@@ -40,6 +40,8 @@ The four files in `runtime/flycast-lite/saves/reicast/` came from fresh sessions
 
 ### Nintendo 64
 
+With run-ahead off, the full RetroArch build releases its temporary cartridge buffer after the cabinet N64 core has loaded the game. This saves one ROM’s worth of memory while playing. RetroArch still keeps the buffer for explicit core requests and launches with run-ahead enabled. This hardware renderer cannot use a second run-ahead instance. If run-ahead is turned on mid-game, RetroArch can use its single-instance fallback.
+
 Every N64 launch sets `RUNOUT_N64_GAME` to the ROM filename, including user-added games. Mupen64Plus-Next borrows the frontend ROM buffer until `ROM_OPEN` finishes copying it. It relies on zero-filled device memory on first startup and clears the device on subsequent startups in the same process.
 
 GLideN64 avoids redundant texture selections. With framebuffer emulation off, it also skips unused texture bindings and discards clearly back-facing triangles before submission. For F3D, F3DEX and F3DEX2, it can group consecutive triangle commands that share a primitive color. Lighting, vertex shading, coverage and changes of render state prevent this extra batching. California Speed keeps accurate texture coordinates to preserve the logo and race timer.
@@ -231,7 +233,7 @@ With the cabinet build environment set, run `make test-panel` to exercise the ac
 - FBNeo draws visible road and tile spans in Full Throttle and clips sprite and tile work in Big Run. The 68000 path skips a callback when no driver registered one. The renderer regression test checks synthetic layers, tile maps, priorities and zoomed sprites.
 - GLideN64 processes complete linear CI8, RGBA16 and IA8 rows in groups of eight. The latter two use ARM NEON. Short, wrapping or repeated rows retain the scalar path. Run `python3 tests/texture_rows.py --arm` to check both parity cases and TMEM boundaries on ARM.
 
-## Optional smaller RetroArch build
+## Rebuild RetroArch
 
 The default image keeps the full cabinet frontend. The optional English-only build removes network features, achievements, online updates, microphone, run-ahead, rewind and several unused desktop integrations. It keeps RGUI, udev, ALSA, Mali GLES, remapping and the cabinet steering curve. Compare with the full build on the same cabinet before deciding whether the memory savings are useful.
 
@@ -243,7 +245,9 @@ work=$(mktemp -d)
 git -C "$RETROARCH_SRC" archive d9b9d6edd114627615f8de2844e45d76a63d41f7 | tar -x -C "$work"
 cd "$work"
 patch -p1 < "$project/patches/retroarch.patch"
-bash "$project/sources/build-retroarch-lite.sh"
+bash "$project/sources/build-retroarch.sh"
 ```
 
-The script produces `retroarch-lite` in the scratch directory and checks dynamic binding under QEMU. To build a separate image from it, use a separate checkout and replace only `runtime/retroarch`. Update its entry in `runtime.sha256` and stage both files before building. The regular image continues to use the full frontend.
+The default output is `retroarch-cabinet`. To try the optional smaller build, start in another clean tree and pass `--lite` to the script. It produces `retroarch-lite`. Both builds check dynamic binding under QEMU.
+
+For the normal image, copy `retroarch-cabinet` to `runtime/retroarch`. Update its entry in `runtime.sha256` and stage both files before building. Run `make test-content` from the project root with the same ARM environment. It tests the packaged full frontend against a synthetic core and cartridge, including custom filenames, explicit retention, rejected loads and unloads.

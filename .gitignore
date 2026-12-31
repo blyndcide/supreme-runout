@@ -26,9 +26,11 @@
 !/tests/*.py
 !/tests/panel.cpp
 !/tests/replay.c
+!/tests/rom_lifetime.c
 !/patches/*.patch
 !/sources/README.md
 !/sources/build-core.sh
+!/sources/build-retroarch.sh
 !/sources/fbneo.tar.gz
 !/sources/mame2003.tar.gz
 !/sources/flycast.tar.gz
@@ -61,4 +63,3 @@
 /build/
 .git/
 *keychain*
-!/sources/build-retroarch-lite.sh

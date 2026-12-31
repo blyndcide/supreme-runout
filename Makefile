@@ -44,7 +44,7 @@ test: build/selector
 	python3 tests/notice.py
 	python3 tests/storage.py
 	bash -n sources/build-core.sh
-	bash -n sources/build-retroarch-lite.sh
+	bash -n sources/build-retroarch.sh
 	@for f in SYSTEM/sdcard_update.sh SYSTEM/sdl/*.sh; do sh -n "$$f" || exit 1; done
 	bash -n build-flycast.sh
 
@@ -68,7 +68,11 @@ cabinet: build/json.hpp build/first-boot build/demo
 	$(CROSS_COMPILE)gcc $(ARM) src/volkeys.c $(LINK) -lasound -o build/volkeys
 	$(CROSS_COMPILE)strip build/menu build/volkeys
 
-.PHONY: test-panel
+.PHONY: test-panel test-content
+test-content:
+	test -n "$(LIBROOT)" && test -n "$(QEMU_ARM)"
+	python3 tests/rom_lifetime.py
+
 test-panel: build/json.hpp
 	test -n "$(BOARD_SYSROOT)" && test -n "$(LIBROOT)" && test -n "$(QEMU_ARM)"
 	$(CROSS_COMPILE)g++ -Wno-psabi -std=c++17 $(ARM) -Ibuild -Isrc -static-libstdc++ -static-libgcc tests/panel.cpp $(LINK) -lSDL2 -lSDL2_image -lSDL2_ttf -o build/panel
