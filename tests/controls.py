@@ -51,6 +51,10 @@ with tempfile.TemporaryDirectory() as tmp:
     _, actions, hint = result['Road and Track Presents - The Need for Speed']
     assert actions[6:8] == ['Downshift / reverse', 'Upshift / drive']
     assert 'right orange' in hint
+    for title in ['Test Drive 6 (PS1)', 'TNN Motorsports HardCore TR']:
+        assert result[title][1][1:3] == ['Accelerate', 'Brake / reverse']
+    for profile in ['ps1-test-drive-6', 'ps1-tnn-motorsports-hardcore-tr']:
+        assert doc['profiles'][profile]['map'][:3] == [517, 23, 22]
     assert all(1970<=item['year']<=2026 for item in doc['games'].values())
     print('PASS',len(result),'cabinet guides match the packaged controller presets')
 
