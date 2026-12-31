@@ -28,6 +28,7 @@ test: build/selector
 	python3 tests/demo.py
 	python3 tests/volume.py
 	python3 tests/copier.py
+	python3 tests/recompress.py
 	python3 tests/naomi.py
 	python3 tests/flycast.py
 	python3 tests/flycast_strips.py

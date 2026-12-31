@@ -8,6 +8,7 @@
 !/BUILD.md
 !/Makefile
 !/build-image.py
+!/tools/recompress-chds.py
 !/runtime.sha256
 !/src/menu.cpp
 !/src/grid.hpp

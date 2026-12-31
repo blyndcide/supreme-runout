@@ -48,6 +48,17 @@ The launcher requests 96 ms of audio buffering through a temporary RetroArch con
 
 Each supplied N64 title has a fixed shader list in `runtime/system/Mupen64plus/shaders/`. The filename uses the ARM build’s `std::hash<std::string>` of the internal ROM title with trailing spaces removed. Cruis’n World, Cruis’n Exotica, Mario Kart 64 and Ridge Racer 64 ship with Mali-G31 binaries. For other games with a matching list, the cabinet compiles it on first launch and renames the completed temporary file into place. If saving fails, the compiled programs still work in memory. Keep shader storage enabled. Gameplay never extends a list, so new effects can still compile on first use. Never package desktop GL binaries, games, saves, BIOS files or cartridge caches. Update `runtime.sha256` after changing the runtime.
 
+### Optional CHD conversion
+
+Install [MAME chdman](https://docs.mamedev.org/tools/chdman.html) and use Python 3 on a computer. The first command previews the CHDs directly inside the chosen folder. The second **replaces each verified disc in place**. Original filenames stay the same. Allow space for one temporary disc.
+
+```sh
+python3 tools/recompress-chds.py "/path/to/discs"
+python3 tools/recompress-chds.py "/path/to/discs" --replace
+```
+
+The script uses ordinary zlib for data and allows CD FLAC for audio. It checks each new file with `chdman verify` and compares the disc checksums and geometry before replacing the original. It skips existing zlib files, links and subfolders. Run the same command again to resume. Files can grow. The tradeoff is lower decoding work on some Dreamcast games.
+
 ### Arcade ROM compatibility
 
 Use one Full Non-Merged ZIP per game when testing the `fbneo` and `mame2003` folders. Match the contents to the pinned core’s ROM definitions. For MAME 2003 use [the 0.78 reference XML](https://github.com/libretro/mame2003-libretro/blob/6db8b53904ec210b09f998b9e2299d650c6d7614/metadata/mame2003.xml). For FBNeo use the arcade DAT generated from [1.0.0.03 build e1be567](https://github.com/libretro/FBNeo/tree/e1be567154d9257682073ab3c83c8869659a6736). Check the size and CRC32 of each ROM inside the ZIP, plus SHA-1 where supplied. ZIP compression and timestamps can change the archive hash.
