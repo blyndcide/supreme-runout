@@ -148,6 +148,21 @@ with tempfile.TemporaryDirectory() as tmp:
         assert result[title][1][3:8] == expected, title
     assert 'right orange to select' in result['Crazy Taxi'][2]
     assert result['Crazy Taxi'][1][9] == 'Menu up'
+    # Cruis'n World uses C-Up for a closer view, C-Right for a wider
+    # view and C-Left for radio. The lever also needs stick down in menus.
+    world = doc['profiles']['n64-cruisn-world']
+    assert world['map'][3:8] == [19, 11, 9, 8, 13] and world['music']['id'] == 10
+    actions = result['Cruisn World'][1]
+    assert actions[3:8] == ['Menu up', 'Zoom out / menu down', 'Zoom in', 'Turbo', 'Shift gears']
+    assert actions[9] == 'Radio'
+    override = root/'GameOverrides/Mupen64Plus-Next/crusnwrld.cfg'
+    assert binding(override, 'input_player1_l_y_plus_btn') == binding(pad, 'input_down_btn')
+    original = override.read_text()
+    override.unlink()
+    assert not guides()['Cruisn World'][0]
+    override.write_text(original.replace('h0right', 'h0left'))
+    assert not guides()['Cruisn World'][0]
+    override.write_text(original)
     # Both versions must drive the same way on the cabinet, even though
     # Flycast uses different inputs for the two systems.
     for title in ('Crazy Taxi', 'Crazy Taxi (NAOMI)'):

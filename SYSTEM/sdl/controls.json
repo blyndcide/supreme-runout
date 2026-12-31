@@ -49,7 +49,7 @@
     "n64-beetle-adventure-racing": {"map": [1, 0, 1, 13, 12, 9, 4, 5, 3], "actions": ["Gas / confirm", "Brake / back", "Upshift", "Downshift / reverse", "Change view", "Menu up", "Menu down", "Start / pause"], "music": {"id": 11, "action": "Horn"}},
     "n64-california-speed": {"map": [1, 0, 1, 19, 18, 9, 12, 13, 3], "actions": ["Gas / confirm", "Brake / back", "Stick up", "Stick down", "Change view", "Downshift", "Upshift", "Start / pause"]},
     "n64-cruisn-exotica": {"map": [1, 0, 1, 4, 5, 12, 11, 13, 3], "actions": ["Gas / confirm", "Brake / back", "Upshift", "Downshift", "Nitro", "Change view", "Change music", "Start"]},
-    "n64-cruisn-world": {"map": [1, 0, 1, 19, 18, 9, 8, 13, 3], "actions": ["Gas / confirm", "Brake / back", "Stick up", "Stick down", "Zoom in", "Turbo", "Shift gears", "Start / pause"], "music": {"id": 10, "action": "Radio"}},
+    "n64-cruisn-world": {"map": [1, 0, 1, 19, 11, 9, 8, 13, 3], "actions": ["Gas / confirm", "Brake / back", "Menu up", "Zoom out / menu down", "Zoom in", "Turbo", "Shift gears", "Start / pause"], "music": {"id": 10, "action": "Radio"}},
     "n64-destruction-derby-64": {"map": [1, 0, 1, 4, 5, 13, 12, 9, 3], "actions": ["Gas / confirm", "Brake / reverse", "D-pad up", "D-pad down", "Handbrake", "Look back", "Change view", "Start / pause"]},
     "n64-diddy-kong-racing": {"map": [1, 0, 1, 13, 12, 9, 19, 18, 3], "actions": ["Gas / confirm", "Brake / back", "Drift / hop", "Use weapon / horn", "Change view", "Stick up", "Stick down", "Start / pause"]},
     "n64-excitebike-64": {"map": [1, 0, 1, 4, 5, 12, 9, 13, 3], "actions": ["Gas / confirm", "Brake / walk back", "Lean forward", "Lean back", "Turbo", "Change view", "Slide / drift", "Start / pause"]},

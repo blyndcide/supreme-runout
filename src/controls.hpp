@@ -125,6 +125,8 @@ inline Guide lookup(const Game &g, const string &root, const nlohmann::json &doc
     int sonicAxes = 0, menuAxes = 0;
     bool fullTurn = false;
     const bool sonic = game == "dreamcast/sonicr.cdi";
+    const bool world = game == "n64/crusnwrld.z64";
+    bool menuDown = false;
     const auto path = root + "/GameOverrides/" + dir + "/" + stem + ".cfg";
     struct stat st;
     if (lstat(path.c_str(), &st)) {
@@ -145,6 +147,8 @@ inline Guide lookup(const Game &g, const string &root, const nlohmann::json &doc
                 sonicAxes |= 1;
             else if (sonic && line == "input_player1_r_axis = \"+2\"")
                 sonicAxes |= 2;
+            else if (world && line == "input_player1_l_y_plus_btn = \"h0right\"")
+                menuDown = true;
             else if (system == "ps1" && line == "input_player1_left_axis = \"-0\"")
                 menuAxes |= 1;
             else if (system == "ps1" && line == "input_player1_right_axis = \"+0\"")
@@ -157,6 +161,7 @@ inline Guide lookup(const Game &g, const string &root, const nlohmann::json &doc
         if (cfg.bad()) valid = false;
     }
     if (sonic && sonicAxes != 3) valid = false;
+    if (world && !menuDown) valid = false;
     if ((menuAxes || fullTurn) && menuAxes != 3) valid = false;
     try {
         // Show controller names only for a known device and exact mapping.

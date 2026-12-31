@@ -19,6 +19,7 @@ The guide before each game shows the controls for that version. Push the shifter
 ## Controls that work together
 
 - **Crazy Taxi** — Tap red while driving to change views. On Dreamcast, each tap cycles through first-person, TV and chase views. On NAOMI, left orange inserts a coin and Start begins the game.
+- **Cruis’n World** — Tap red to zoom in. From inside the car, pull the shifter down once to see the car again and twice for the farthest view. The shifter still moves through menus. Yellow Music changes the radio station.
 - **Mario Kart 64** — Hold right orange and pull the shifter down to fire a shell backward.
 - **Crash Team Racing** — Hold the shifter up while steering into a drift. Tap left orange as the boost meter fills. Each control operates a different shoulder button.
 - **Toy Story Racer** — Press red for New Game, then tap gas for 1 Player. For other prompts, use gas for X, brake for Square and right orange for Circle.
