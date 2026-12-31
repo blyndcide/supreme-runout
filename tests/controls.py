@@ -34,14 +34,14 @@ with tempfile.TemporaryDirectory() as tmp:
     result = guides()
     assert len(result) == len(keys)
     for name,(match,actions,tip) in result.items():
-        assert match and len(actions)==9 and actions[0]=='Steer', name
+        assert match and len(actions)==9 and actions[0] in ('Steer', 'Steer / browse menus'), name
         assert max(map(len,actions))<=24 and len(tip)<72, name
     assert result['Crazy Taxi'][1][3:6] == ['Drive','Reverse','Next pause option']
     assert result['Jambo! Safari (NAOMI)'][1][3:5] == ['Throw rope','Reel in']
     assert result['South Park Rally'][1][5:8] == ['Use pickup','Throw race item','Cycle pickups']
     assert result['Pole Position'][1][3:5] == ['Low gear','High gear']
     assert result['Gran Turismo'][1][6] == 'Hold to reverse'
-    assert result['Ridge Racer'][1][1:3] == ['neGcon I','neGcon II']
+    assert result['Ridge Racer'][1][1:3] == ['Accelerate','Brake']
     for title in ['Extreme-G','Extreme-G XG2','Road Rash 64','South Park Rally (N64)',
                   'Road and Track Presents - The Need for Speed','Chocobo Racing']:
         assert result[title][1][1:3]==['Accelerate','Brake'], title
@@ -53,8 +53,16 @@ with tempfile.TemporaryDirectory() as tmp:
     assert 'right orange' in hint
     for title in ['Test Drive 6 (PS1)', 'TNN Motorsports HardCore TR']:
         assert result[title][1][1:3] == ['Accelerate', 'Brake / reverse']
-    for profile in ['ps1-test-drive-6', 'ps1-tnn-motorsports-hardcore-tr']:
+    for profile in ['ps1-test-drive-6', 'ps1-tnn-motorsports-hardcore-tr',
+                    'ps1-hot-wheels-turbo-racing', 'ps1-nascar-98']:
         assert doc['profiles'][profile]['map'][:3] == [517, 23, 22]
+    assert result['NASCAR 98'][1][5] == 'Change view'
+    assert result['Hot Wheels Turbo Racing'][1][5] == 'Turbo'
+    assert result['Wipeout XL'][1][5:7] == ['Discard weapon', 'Change view / back']
+    assert 'Destruction Derby' not in result and 'Destruction Derby Raw' in result
+    assert 'Destruction Derby 64' in result
+    assert sum(v[1][0] == 'Steer / browse menus' for v in result.values()) == 8
+    assert 'fully' in result['Felony 11-79'][2] and 'fully' in hint
     assert all(1970<=item['year']<=2026 for item in doc['games'].values())
     print('PASS',len(result),'cabinet guides match the packaged controller presets')
 
@@ -70,6 +78,14 @@ with tempfile.TemporaryDirectory() as tmp:
     file.write_text(original)
     (root/'GameOverrides/FlycastLite/jambo.cfg').write_text('input_player1_a_btn = "2"\n')
     assert not guides()['Jambo! Safari (NAOMI)'][0]
+    wheel = root/'GameOverrides/PCSX-ReARMed/Felony 11-79 (USA).cfg'
+    aliases = wheel.read_text()
+    wheel.write_text(aliases.replace('"+0"', '"-0"'))
+    assert not guides()['Felony 11-79'][0]
+    wheel.unlink()
+    assert guides()['Felony 11-79'][1][0] == 'Steer'
+    assert 'fully' not in guides()['Felony 11-79'][2]
+    wheel.write_text(aliases)
     broken = root/'broken'
     broken.write_text('{bad')
     assert not any(v[0] for v in guides(broken).values())

@@ -100,7 +100,6 @@ files() {
     copy 'Chocobo Racing (USA).chd' 'ps1/Chocobo Racing'
     copy 'Colin McRae Rally (USA).chd' 'ps1/Colin McRae Rally'
     copy 'Colin McRae Rally 2.0 (USA) (En,Fr,Es).chd' 'ps1/Colin McRae Rally 2.0'
-    copy 'Destruction Derby (USA).chd' 'ps1/Destruction Derby'
     copy 'Destruction Derby Raw (USA).chd' 'ps1/Destruction Derby Raw'
     copy 'Disney-Pixar Toy Story Racer (USA).chd' 'ps1/Disney-Pixar Toy Story Racer'
     copy 'Driver.PBP' 'ps1/Driver'

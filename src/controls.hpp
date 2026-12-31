@@ -116,7 +116,8 @@ inline Guide lookup(const Game &g, const string &root, const nlohmann::json &doc
         break;
     }
     // A game override may also rebind physical controls outside the remap.
-    int sonicAxes = 0;
+    int sonicAxes = 0, menuAxes = 0;
+    bool fullTurn = false;
     const bool sonic = game == "dreamcast/sonicr.cdi";
     const auto path = root + "/GameOverrides/" + dir + "/" + stem + ".cfg";
     struct stat st;
@@ -129,6 +130,7 @@ inline Guide lookup(const Game &g, const string &root, const nlohmann::json &doc
         string line;
         if (!cfg) valid = false;
         while (getline(cfg, line)) {
+            if (!line.empty() && line.back() == '\r') line.pop_back();
             auto first = line.find_first_not_of(" \t");
             if (first == string::npos) continue;
             if (!line.compare(first, 8, "#include")) valid = false;
@@ -137,12 +139,19 @@ inline Guide lookup(const Game &g, const string &root, const nlohmann::json &doc
                 sonicAxes |= 1;
             else if (sonic && line == "input_player1_r_axis = \"+2\"")
                 sonicAxes |= 2;
+            else if (system == "ps1" && line == "input_player1_left_axis = \"-0\"")
+                menuAxes |= 1;
+            else if (system == "ps1" && line == "input_player1_right_axis = \"+0\"")
+                menuAxes |= 2;
+            else if (system == "ps1" && line == "input_axis_threshold = \"0.940000\"")
+                fullTurn = true;
             else
                 valid = false;
         }
         if (cfg.bad()) valid = false;
     }
     if (sonic && sonicAxes != 3) valid = false;
+    if ((menuAxes || fullTurn) && menuAxes != 3) valid = false;
     try {
         const auto &entry = doc.at("games").at(game);
         if (arcade) out.platform = folded(stem) == "ftspeed" || folded(stem) == "maxspeed" ? "Atomiswave" : "NAOMI";
@@ -150,8 +159,8 @@ inline Guide lookup(const Game &g, const string &root, const nlohmann::json &doc
         const auto &profile = doc.at("profiles").at(entry.at("profile").get<string>());
         if (valid && profile.at("map") == ids) {
             auto actions = profile.at("actions").get<array<string, 8>>();
-            out.tip = entry.value("tip", "");
-            out.actions[0] = "Steer";
+            out.tip = fullTurn ? entry.value("turnTip", "Turn the wheel fully in menus.") : entry.value("tip", "");
+            out.actions[0] = menuAxes ? "Steer / browse menus" : "Steer";
             copy(actions.begin(), actions.end(), out.actions.begin() + 1);
             out.matched = true;
             return out;
@@ -159,7 +168,7 @@ inline Guide lookup(const Game &g, const string &root, const nlohmann::json &doc
     } catch (const exception &) { /* Unknown games and missing profiles remain playable. */
     }
     if (valid) {
-        out.actions[0] = "Left stick X";
+        out.actions[0] = menuAxes ? "Left stick X + D-pad" : "Left stick X";
         for (int i = 1; i < 9; i++) out.actions[i] = pad(ids[i]);
         // The MAME 2003 core override additionally routes both pedals to
         // negative right-stick axes for its analog pedal inputs.
