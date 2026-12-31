@@ -14,7 +14,8 @@
 
 static char root[4096], keys[512][160], values[512][256];
 static unsigned count, frame, drawn, samples, latency, format, worst_us, slow;
-static bool hardware;
+static bool hardware, captured;
+static unsigned next_capture = 90;
 static unsigned stalls, low, duplicates;
 static uint32_t audio_hash, video_hash;
 static bool clear_wait(unsigned cmd, void *data) {
@@ -99,8 +100,12 @@ static void video(const void *data, unsigned w, unsigned h, size_t pitch) {
             video_hash = video_hash * 31 + ((const uint8_t *)data)[y * pitch + (frame % w) * 2];
     }
     drawn++;
-    if (frame % 300 != 299 || w > 2048 || h > 2048)
+    // Frameskip can always land on an exact sampling boundary. Wait for
+    // the next actual picture rather than recording a duplicate or nothing.
+    if (frame < next_capture || !w || !h || w > 2048 || h > 2048)
         return;
+    next_capture = frame + 300;
+    captured = true;
     char name[48];
     snprintf(name, sizeof name, "frame-%04u.ppm", frame + 1);
     FILE *f = fopen(name, "wb");
@@ -229,10 +234,11 @@ int main(int argc, char **argv) {
         if (fill < 33)
             low++;
         debt = debt > 3 ? debt - 3 : 0;
+        captured = false;
         uint64_t before = now();
         retro_run();
         unsigned us = now() - before;
-        if (frame % 300 != 299) {
+        if (!captured) {
             if (us > worst_us)
                 worst_us = us;
             if (us > 16667)

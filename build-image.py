@@ -43,7 +43,7 @@ def populate(root):
             name = name.removeprefix(group + '/')
             if stage != '0':
                 raise ValueError('Unmerged file: ' + name)
-            if group == 'SYSTEM' and not (name == 'sdcard_update' or name.endswith(('.cfg', '.opt', '.rmp', '.sh'))):
+            if group == 'SYSTEM' and not (name in ('sdcard_update', 'sdl/controls.json') or name.endswith(('.cfg', '.opt', '.rmp', '.sh'))):
                 raise ValueError(name)
             path = root / name
             if mode not in ('100644', '100755') or not path.resolve().is_relative_to(root.resolve()) or path.exists():
