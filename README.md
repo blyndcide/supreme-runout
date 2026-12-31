@@ -36,7 +36,7 @@ Returning to the selector or using a control there restarts the one-minute count
 
 ## BIOS files
 
-You can add these files at any time. On every startup, the cabinet copies missing files from `GAMES` without overwriting existing settings.
+Use `GAMES/bios/` for PlayStation, Dreamcast, NAOMI and Atomiswave firmware. You can add these files at any time. The cabinet copies missing files on startup without overwriting existing settings.
 
 | File | What it does |
 | --- | --- |
@@ -118,7 +118,7 @@ See [games.json](GAMES/games.json) for the full list of preconfigured games and 
 
 ### Arcade games
 
-For `mame2003` and `fbneo`, use **Full Non-Merged** sets. Each game needs just **one ZIP**. Keep its original filename and place it in the matching game folder on `GAMES`.
+For the preconfigured FBNeo and MAME 2003 games, use **standalone (Full Non-Merged)** ROM sets. Each game needs **one ZIP** and no separate BIOS files. Keep the original ZIP filename and place it in the matching game folder on `GAMES`.
 
 | ROM set | Example paths on GAMES |
 |---|---|
