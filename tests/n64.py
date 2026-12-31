@@ -6,6 +6,15 @@ import tarfile
 import tempfile
 from pathlib import Path
 
+folder = Path('SYSTEM/config/Mupen64Plus-Next')
+base = (folder/'Mupen64Plus-Next.opt').read_text()
+for game, key, before, after in [('Polaris SnoCross', 'EnableLegacyBlending', 'True', 'False'),
+                                  ('Top Gear Hyper Bike', 'EnableFBEmulation', 'False', 'True')]:
+    original = f'mupen64plus-{key} = "{before}"'
+    expected = base.replace(original, f'mupen64plus-{key} = "{after}"')
+    assert expected != base and (folder/(game+'.opt')).read_text() == expected
+print('PASS isolated snow and dirt track settings with shared N64 defaults')
+
 with tarfile.open('sources/mupen64plus_next.tar.gz') as archive:
     core = archive.extractfile('mupen64plus_next/libretro/libretro.c').read().decode()
     gsp = archive.extractfile('mupen64plus_next/GLideN64/src/gSP.cpp').read().decode()
