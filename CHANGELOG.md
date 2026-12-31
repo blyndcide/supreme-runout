@@ -2,6 +2,21 @@
 
 ## Unreleased
 
+- Fixed a repeating engine sound and reduced clipping in the US Dreamcast version of Test Drive Le Mans.
+- Toy Racer and Vanishing Point now finish drawing the scene before showing the status strip or menu banner. This prevents a moving strip from leaving the rest of the picture frozen.
+- Accelerated movie color conversion on ARM for intros including Vanishing Point and Wacky Races.
+- Mapped pickup use, pickup selection and race item throws in South Park Rally on Dreamcast. Enabled adaptive drawing and a 96 ms audio buffer for this game.
+- Sonic R now uses short steering presses for gentle corrections and holds the turn at full lock. Its brake and jump controls are unchanged.
+- In Jambo! Safari, right orange now throws the rope without pausing the game. The shifter still throws and pulls the rope.
+- Fixed dark wedges in the spray behind the boat in Hydro Thunder on Dreamcast.
+- Added adaptive drawing and a 96 ms audio buffer for 4 Wheel Thunder, F1 World Grand Prix II, Ferrari F355 Challenge, Faster Than Speed, Tokyo Xtreme Racer 2 and Wacky Races on Dreamcast. Flycast can skip a draw when the sound buffer runs low.
+- Reduced cartridge memory use in Faster Than Speed and Maximum Speed. Both now preload the shared 43 shaders. Faster Than Speed also prepares six additional effects in memory at startup.
+- Fixed overly sensitive steering in Hot Chase. Tight turns now use most of the wheel’s travel.
+- Reduced steering sensitivity in Pole Position and Pole Position II. Other dial games keep their existing turn speeds.
+- Enabled Double Axle’s faster background rendering and adaptive frame pacing for Super Chase. Its audio preset now uses a 30 kHz sample rate and a 96 ms buffer.
+- Power Drift splits sprite rendering and rotation between two threads at native resolution. Slip Stream spends less CPU time scanning inactive menu entries. Both request a larger audio buffer to help prevent brief dropouts.
+- Removed stacked steering deadzones for the 14 FinalBurn Neo presets. The wheel now uses the cabinet's configured center gain and deadzone.
+- FinalBurn Neo now defaults to 16-bit video and skips individual draws when audio runs low. OutRunners and Rad Rally retain their existing frame pacing. Accelerated System 32 rendering for F1 Exhaust Note and Slip Stream and reduced CPU work in F1 Exhaust Note's wait loop.
 - Added Super Off Road, Championship Sprint, Spy Hunter II and World Grand Prix for testing. Enabled analog steering in World Grand Prix and sequential shifting in Spy Hunter II.
 - Added 46 N64 games, Jambo! Safari on NAOMI and two Atomiswave racers for cabinet testing. Added artwork, copier entries and Atomiswave BIOS import.
 

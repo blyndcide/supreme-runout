@@ -68,6 +68,16 @@ with tempfile.TemporaryDirectory() as tmp:
         Path(tmp, 'libretro.h').write_bytes(read('libretro-common/include/libretro.h'))
         maple = read('hw/maple/maple_devs.h').decode()
         core = read('libretro/libretro.cpp').decode()
+        inputs = read('hw/naomi/naomi_roms_input.h').decode()
+    # Jambo uses P2's direction contacts for the P1 lever. Button 1 must
+    # reach the throw contact or the game treats it as a pause toggle.
+    jambo = inputs.split('InputDescriptors jambo_inputs = {')[1].split('};')[0]
+    assert '{ NAOMI_BTN0_KEY, "THROW ROPE", NAOMI_DOWN_KEY }' in jambo
+    assert '{ NAOMI_UP_KEY, "LEVER UP", NAOMI_DOWN_KEY }' in jambo
+    assert '{ NAOMI_DOWN_KEY, "LEVER DOWN", NAOMI_UP_KEY }' in jambo
+    remap = Path('GAMES/ControlRemaps/FlycastLite/jambo.rmp').read_text().splitlines()
+    assert 'input_player1_btn_a = "0"' in remap
+    print('PASS Jambo right orange and shifter rope contacts')
     keys = maple[maple.index('enum NAOMI_KEYS'):maple.index('enum AWAVE_KEYS')]
     handler = core[core.index('struct CabinetTestKeys'):core.index('static CabinetTestKeys cabinetKeys')]
     test = r'''

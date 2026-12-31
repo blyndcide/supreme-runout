@@ -115,10 +115,10 @@ index 7f66e7f..1af700b 100644
  //	PORT_START	/* steer offset */
  
 diff --git a/src/inptport.c b/src/inptport.c
-index a56ab61..64b5648 100644
+index a56ab61..91a7110 100644
 --- a/src/inptport.c
 +++ b/src/inptport.c
-@@ -1956,6 +1956,23 @@ void update_analog_port(int port)
+@@ -1956,6 +1956,27 @@ void update_analog_port(int port)
  		delta = -delta;
  	}
  
@@ -128,7 +128,11 @@ index a56ab61..64b5648 100644
 +		int ax = analog_current_axis[player][axis];
 +		if (ax != 0)
 +		{
-+			int scaled = ax * 7 + dial_accum[port];
++			/* Slow the cabinet wheel for Pole Position without changing
++			 * saved MAME settings, mouse input or other dial games. */
++			const char *name = Machine->gamedrv->name;
++			int rate = (!strcmp(name, "polepos") || !strcmp(name, "polepos2")) ? 3 : 7;
++			int scaled = ax * rate + dial_accum[port];
 +			int step = scaled / 128;
 +			dial_accum[port] = scaled - step * 128;
 +			delta += step;
@@ -142,7 +146,7 @@ index a56ab61..64b5648 100644
  	if (in->type & IPF_REVERSE) delta = -delta;
  
  	if (is_gun)
-@@ -2562,7 +2579,23 @@ int readinputport(int port)
+@@ -2562,7 +2583,23 @@ int readinputport(int port)
  		scale_analog_port(port);
  	}
  
@@ -168,7 +172,7 @@ index a56ab61..64b5648 100644
  
  READ_HANDLER( input_port_0_r ) { return readinputport(0); }
 diff --git a/src/mame2003/mame2003.c b/src/mame2003/mame2003.c
-index c1d73ca..0cc09c6 100644
+index c1d73ca..3dc5d72 100644
 --- a/src/mame2003/mame2003.c
 +++ b/src/mame2003/mame2003.c
 @@ -10,6 +10,47 @@
@@ -242,13 +246,14 @@ index c1d73ca..0cc09c6 100644
  
    if(string_is_empty(game->path))
    {
-@@ -395,14 +439,17 @@ bool retro_load_game(const struct retro_game_info *game)
+@@ -395,14 +439,18 @@ bool retro_load_game(const struct retro_game_info *game)
  
    environ_cb(RETRO_ENVIRONMENT_SET_INPUT_DESCRIPTORS, desc);
  
 -  if(!run_game(driverIndex))
 +  if(!run_game(driverIndex)) {
-+    runout_begin_game(!strcmp(game_driver->name, "dblaxle"));
++    runout_begin_game(!strcmp(game_driver->name, "dblaxle") ||
++                      !strcmp(game_driver->name, "superchs"));
      return true;
 +  }
  
@@ -261,7 +266,7 @@ index c1d73ca..0cc09c6 100644
      machine_reset(); /* use internal core function */
  }
  
-@@ -445,6 +492,10 @@ void mame_pause(bool pause)
+@@ -445,6 +493,10 @@ void mame_pause(bool pause)
  
  extern uint8_t frameskip_counter;
  
@@ -272,7 +277,7 @@ index c1d73ca..0cc09c6 100644
  void retro_run (void)
  {
  	int i;
-@@ -558,6 +609,18 @@ void retro_run (void)
+@@ -558,6 +610,18 @@ void retro_run (void)
          retroJsState[20 + offset] = analogjoy[i][3] < -0x4000 ? 1 : 0;
  	    }
    }
@@ -291,7 +296,7 @@ index c1d73ca..0cc09c6 100644
     mame_frame();
    if(frameskip_counter <= 11)
      frameskip_counter++;
-@@ -573,6 +636,7 @@ void retro_run (void)
+@@ -573,6 +637,7 @@ void retro_run (void)
  
  void retro_unload_game(void)
  {
@@ -299,7 +304,7 @@ index c1d73ca..0cc09c6 100644
      mame_done();
  
      /* Free the path/filename strings we allocated in retro_load_game().
-@@ -959,6 +1023,8 @@ void osd_analogjoy_read(int player,int analog_axis[MAX_ANALOG_AXES], InputCode a
+@@ -959,6 +1024,8 @@ void osd_analogjoy_read(int player,int analog_axis[MAX_ANALOG_AXES], InputCode a
      {
          if (analogjoy[player][i])
              analog_axis[i] = convert_analog_scale(analogjoy[player][i]);
@@ -321,25 +326,38 @@ index d709c0d..20c8cd3 100644
  	if(options.frameskip >0 && options.frameskip >= 12)
  	{
 diff --git a/src/vidhrdw/taitoic.c b/src/vidhrdw/taitoic.c
-index e58ed4b..3e0627e 100644
+index e58ed4b..69d1fb8 100644
 --- a/src/vidhrdw/taitoic.c
 +++ b/src/vidhrdw/taitoic.c
-@@ -4017,7 +4017,8 @@ static void TC0480SCP_bg01_draw(struct mame_bitmap *bitmap,const struct rectangl
+@@ -3987,6 +3987,14 @@ Historical Issues
+ 
+ **********************************************************************/
+ 
++/* Both games use the visible 320 pixels of each 512-pixel row. */
++static int runout_direct_rows(const struct rectangle *cliprect, int rot)
++{
++	const char *name = Machine->gamedrv->name;
++	return !rot && cliprect->min_x == 0 && cliprect->max_x == 319 &&
++		(!strcmp(name, "dblaxle") || !strcmp(name, "superchs"));
++}
++
+ static void TC0480SCP_bg01_draw(struct mame_bitmap *bitmap,const struct rectangle *cliprect,int layer,int flags,uint32_t priority)
+ {
+ 	/* X-axis zoom offers expansion only: 0 = no zoom, 0xff = max
+@@ -4017,6 +4025,7 @@ static void TC0480SCP_bg01_draw(struct mame_bitmap *bitmap,const struct rectangl
  		int machine_flip = 0;	/* for  ROT 180 ? */
  
  		uint16_t screen_width = 512; //cliprect->max_x - cliprect->min_x + 1;
--		uint16_t min_y = cliprect->min_y;
-+		const int direct_row = !rot && cliprect->min_x == 0 && cliprect->max_x == 319 && !strcmp(Machine->gamedrv->name,"dblaxle");
-+	uint16_t min_y = cliprect->min_y;
++		const int direct_row = runout_direct_rows(cliprect, rot);
+ 		uint16_t min_y = cliprect->min_y;
  		uint16_t max_y = cliprect->max_y;
  
- 		int width_mask=0x1ff;
-@@ -4079,30 +4080,54 @@ static void TC0480SCP_bg01_draw(struct mame_bitmap *bitmap,const struct rectangl
+@@ -4079,30 +4088,54 @@ static void TC0480SCP_bg01_draw(struct mame_bitmap *bitmap,const struct rectangl
  
  			x_step = zoomx;
  
 -			if (flags & TILEMAP_IGNORE_TRANSPARENCY)
-+			/* Double Axle only consumes the visible prefix of each 512-pixel row.
++			/* Sample only the visible pixels.
 +			   Merge sampling, transparency and priority writes without a scratch copy. */
 +			if (direct_row)
  			{
@@ -405,20 +423,20 @@ index e58ed4b..3e0627e 100644
  
  			y_index += zoomy;
  			if (!machine_flip) y++; else y--;
-@@ -4169,6 +4194,7 @@ static void TC0480SCP_bg23_draw(struct mame_bitmap *bitmap,const struct rectangl
+@@ -4169,6 +4202,7 @@ static void TC0480SCP_bg23_draw(struct mame_bitmap *bitmap,const struct rectangl
  	int machine_flip = 0;	/* for  ROT 180 ? */
  
  	uint16_t screen_width = 512; //cliprect->max_x - cliprect->min_x + 1;
-+	const int direct_row = !rot && cliprect->min_x == 0 && cliprect->max_x == 319 && !strcmp(Machine->gamedrv->name,"dblaxle");
++	const int direct_row = runout_direct_rows(cliprect, rot);
  	uint16_t min_y = cliprect->min_y;
  	uint16_t max_y = cliprect->max_y;
  
-@@ -4268,30 +4294,54 @@ static void TC0480SCP_bg23_draw(struct mame_bitmap *bitmap,const struct rectangl
+@@ -4268,30 +4302,54 @@ static void TC0480SCP_bg23_draw(struct mame_bitmap *bitmap,const struct rectangl
  		tsrc  = (uint8_t *)transbitmap->line[src_y_index];
  		dst16 = scanline;
  
 -		if (flags & TILEMAP_IGNORE_TRANSPARENCY)
-+		/* Double Axle only consumes the visible prefix of each 512-pixel row.
++		/* Sample only the visible pixels.
 +		   Merge sampling, transparency and priority writes without a scratch copy. */
 +		if (direct_row)
  		{

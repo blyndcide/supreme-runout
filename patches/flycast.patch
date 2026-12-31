@@ -1,8 +1,112 @@
+diff --git a/core/hw/aica/aica.cpp b/core/hw/aica/aica.cpp
+index 68affa2..b44ecde 100644
+--- a/core/hw/aica/aica.cpp
++++ b/core/hw/aica/aica.cpp
+@@ -1,4 +1,5 @@
+ #include "aica.h"
++#include "reios/reios.h"
+ #include "aica_if.h"
+ #include "aica_mem.h"
+ #include "sgc_if.h"
+@@ -63,10 +64,22 @@ static void update_arm_interrupts()
+    libARM_InterruptChange(p_ints,Lval);
+ }
+ 
++// Le Mans signals the SH4 before the ARM7 finishes its audio command.
++// Let that command finish before the SH4 can acknowledge the interrupt.
++static bool waitForArm;
++
++static inline bool leMansAudio()
++{
++    return settings.System == DC_PLATFORM_DREAMCAST
++        && !memcmp(ip_meta.product_number, "T15123N   ", 10);
++}
++
+ //sh4 side
+ static void UpdateSh4Ints()
+ {
+    u32 p_ints = MCIEB->full & MCIPD->full;
++   if (waitForArm && p_ints == (1u << 5))
++      return;
+    if (p_ints)
+    {
+       if ((SB_ISTEXT & SH4_IRQ_BIT) == 0)
+@@ -90,7 +103,7 @@ static int AicaUpdate(int tag, int c, int j)
+ {
+    aicaarm::run(32);
+ 	if (!settings.aica.NoBatch && !settings.aica.DSPEnabled)
+-		AICA_Sample32();
++		AICA_Sample32(leMansAudio() ? 4 : 0);
+ 
+ 	return AICA_TICK;
+ }
+@@ -110,7 +123,8 @@ void libAICA_TimeStep()
+ 
+ 	//Make sure sh4/arm interrupt system is up to date :)
+ 	update_arm_interrupts();
+-	UpdateSh4Ints();	
++	UpdateSh4Ints();
++	waitForArm = false;
+ }
+ 
+ static void AicaInternalDMA()
+@@ -194,6 +208,7 @@ void WriteAicaReg(u32 reg,u32 data)
+ 		{
+ 			verify(sz!=1);
+ 			MCIPD->SCPU=1;
++			waitForArm = MCIEB->SCPU && leMansAudio();
+ 			UpdateSh4Ints();
+ 		}
+ 		//Read only
+@@ -273,6 +288,7 @@ s32 libAICA_Init()
+ 
+ void libAICA_Reset(bool hard)
+ {
++	waitForArm = false;
+ 	if (hard)
+ 	{
+ 		init_mem();
+diff --git a/core/hw/aica/sgc_if.cpp b/core/hw/aica/sgc_if.cpp
+index 3d5de0b..df35982 100644
+--- a/core/hw/aica/sgc_if.cpp
++++ b/core/hw/aica/sgc_if.cpp
+@@ -1346,7 +1346,7 @@ s16 cdda_sector[CDDA_SIZE]={0};
+ u32 cdda_index=CDDA_SIZE<<1;
+ 
+ //no DSP for now in this version
+-void AICA_Sample32()
++void AICA_Sample32(unsigned effectShift)
+ {
+ 	SampleType mxlr[64];
+ 	memset(mxlr,0,sizeof(mxlr));
+@@ -1366,7 +1366,8 @@ void AICA_Sample32()
+ 			sg++;
+ 
+          if (oLeft + oRight == 0)
+-            oLeft = oRight = oDsp;
++            // Le Mans mixes effects at 20-bit precision. Match the single-sample path.
++            oLeft = oRight = oDsp >> effectShift;
+ 
+ 			mxlr[i*2+0] += oLeft;
+ 			mxlr[i*2+1] += oRight;
+diff --git a/core/hw/aica/sgc_if.h b/core/hw/aica/sgc_if.h
+index 09146fa..f27a12f 100644
+--- a/core/hw/aica/sgc_if.h
++++ b/core/hw/aica/sgc_if.h
+@@ -2,7 +2,7 @@
+ #include "aica.h"
+ 
+ void AICA_Sample();
+-void AICA_Sample32();
++void AICA_Sample32(unsigned effectShift);
+ 
+ //u32 ReadChannelReg(u32 channel,u32 reg);
+ void WriteChannelReg(u32 channel, u32 reg, int size);
 diff --git a/core/hw/naomi/naomi_cart.cpp b/core/hw/naomi/naomi_cart.cpp
-index 1852ede..d422f44 100644
+index 1852ede..37a7def 100644
 --- a/core/hw/naomi/naomi_cart.cpp
 +++ b/core/hw/naomi/naomi_cart.cpp
-@@ -180,6 +180,218 @@ error:
+@@ -180,6 +180,234 @@ error:
  	return false;
  }
  
@@ -13,8 +117,10 @@ index 1852ede..d422f44 100644
 +
 +// Private mappings preserve the normal linear ROM view (including DMA across
 +// boundaries). Only the ZIP loader needs to know about the sparse layout.
-+class SparseTaxiCart final : public M2Cartridge
++class SparseRom
 +{
++    u8 *&RomPtr;
++    u32 &RomSize;
 +    static constexpr u32 block = 64 * 1024;
 +    u32 cursor = 0, ffCount = 0, zeroCount = 0;
 +    int fillFd = -1;
@@ -126,8 +232,11 @@ index 1852ede..d422f44 100644
 +    }
 +
 +public:
-+    explicit SparseTaxiCart(bool taxi) : M2Cartridge(0), extraTried(!taxi), cacheTried(!taxi) {}
-+    ~SparseTaxiCart() override
++    SparseRom(u8 *&rom, u32 &size, bool taxi)
++        : RomPtr(rom), RomSize(size), extraTried(!taxi), cacheTried(!taxi) {}
++    SparseRom(const SparseRom&) = delete;
++    SparseRom& operator=(const SparseRom&) = delete;
++    ~SparseRom()
 +    {
 +        if (fillFd >= 0)
 +            close(fillFd);
@@ -211,22 +320,33 @@ index 1852ede..d422f44 100644
 +        close(fillFd);
 +        fillFd = -1;
 +        scratch.reset();
-+        NOTICE_LOG(NAOMI, "M2 sparse: block=64KiB ff=%u zero=%u data=%u", ffCount, zeroCount,
++        NOTICE_LOG(NAOMI, "Cartridge sparse: block=64KiB ff=%u zero=%u data=%u", ffCount, zeroCount,
 +                   RomSize / block - ffCount - zeroCount);
 +        return true;
 +    }
++};
++
++// Share the ZIP storage only. Each board keeps its own cartridge logic.
++// The storage member unmaps and clears RomPtr before the base destructor.
++template<class Board>
++class SparseCart final : public Board
++{
++public:
++    SparseRom storage;
++    explicit SparseCart(bool taxi = false)
++        : Board(0), storage(this->RomPtr, this->RomSize, taxi) {}
 +};
 +#endif
 +
  static bool naomi_cart_LoadZip(const char *filename)
  {
  	char game_name[128];
-@@ -248,12 +460,26 @@ static bool naomi_cart_LoadZip(const char *filename)
+@@ -248,18 +476,37 @@ static bool naomi_cart_LoadZip(const char *filename)
  	}
  	bios_loaded = true;
  
 +#ifdef __linux__
-+    SparseTaxiCart *taxi = nullptr;
++    SparseRom *sparse = nullptr;
 +#endif
  	switch (game->cart_type)
  	{
@@ -236,36 +356,60 @@ index 1852ede..d422f44 100644
  	case M2:
 +#ifdef __linux__
 +        if ((!strcmp(game->name, "crzytaxi") || !strcmp(game->name, "jambo")) && !stricmp(path_get_extension(filename), "zip")) {
-+            taxi = new SparseTaxiCart(!strcmp(game->name, "crzytaxi"));
-+            CurrentCartridge = taxi;
-+            if (!taxi->reserve(game->size)) {
-+                ERROR_LOG(NAOMI, "Sparse cartridge reservation failed: %d", errno);
-+                goto error;
-+            }
++            auto *cart = new SparseCart<M2Cartridge>(!strcmp(game->name, "crzytaxi"));
++            CurrentCartridge = cart;
++            sparse = &cart->storage;
 +            break;
 +        }
 +#endif
  		CurrentCartridge = new M2Cartridge(game->size);
  		break;
  	case M4:
-@@ -280,6 +506,10 @@ static bool naomi_cart_LoadZip(const char *filename)
+ 		CurrentCartridge = new M4Cartridge(game->size);
+ 		break;
+ 	case AW:
++#ifdef __linux__
++        if ((!strcmp(game->name, "ftspeed") || !strcmp(game->name, "maxspeed")) && !stricmp(path_get_extension(filename), "zip")) {
++            auto *cart = new SparseCart<AWCartridge>();
++            CurrentCartridge = cart;
++            sparse = &cart->storage;
++            break;
++        }
++#endif
+ 		CurrentCartridge = new AWCartridge(game->size);
+ 		break;
+ 	case GD:
+@@ -273,6 +520,12 @@ static bool naomi_cart_LoadZip(const char *filename)
+ 		die("Unsupported cartridge type");
+ 		break;
+ 	}
++#ifdef __linux__
++    if (sparse && !sparse->reserve(game->size)) {
++        ERROR_LOG(NAOMI, "Sparse cartridge reservation failed: %d", errno);
++        goto error;
++    }
++#endif
+ 	CurrentCartridge->SetKey(game->key);
+ 	naomi_game_inputs = game->inputs;
+ 
+@@ -280,6 +533,10 @@ static bool naomi_cart_LoadZip(const char *filename)
  	{
  		u32 len = game->blobs[romid].length;
  
 +#ifdef __linux__
-+        if (taxi && game->blobs[romid].blob_type != Normal)
++        if (sparse && game->blobs[romid].blob_type != Normal)
 +            goto error;
 +#endif
  		if (game->blobs[romid].blob_type == Copy)
  		{
  			u8 *dst = (u8 *)CurrentCartridge->GetPtr(game->blobs[romid].offset, len);
-@@ -306,6 +536,17 @@ static bool naomi_cart_LoadZip(const char *filename)
+@@ -306,6 +563,17 @@ static bool naomi_cart_LoadZip(const char *filename)
  				else
  				   continue;
  			}
 +#ifdef __linux__
-+            if (taxi) {
-+                bool ok = taxi->loadChip(*file, game->blobs[romid].offset, len);
++            if (sparse) {
++                bool ok = sparse->loadChip(*file, game->blobs[romid].offset, len);
 +                delete file;
 +                if (!ok) {
 +                    ERROR_LOG(NAOMI, "Sparse cartridge error loading %s", game->blobs[romid].filename);
@@ -277,18 +421,18 @@ index 1852ede..d422f44 100644
  			if (game->blobs[romid].blob_type == Normal)
  			{
  				u8 *dst = (u8 *)CurrentCartridge->GetPtr(game->blobs[romid].offset, len);
-@@ -359,6 +600,10 @@ static bool naomi_cart_LoadZip(const char *filename)
+@@ -359,6 +627,10 @@ static bool naomi_cart_LoadZip(const char *filename)
  			delete file;
  		}
  	}
 +#ifdef __linux__
-+    if (taxi && !taxi->finish())
++    if (sparse && !sparse->finish())
 +        goto error;
 +#endif
  	if (naomi_default_eeprom == NULL && game->eeprom_dump != NULL)
  		naomi_default_eeprom = game->eeprom_dump;
  	game_rotation = game->rotation_flag;
-@@ -697,9 +942,10 @@ bool naomi_cart_SelectFile()
+@@ -697,9 +969,10 @@ bool naomi_cart_SelectFile()
  
  Cartridge::Cartridge(u32 size)
  {
@@ -301,6 +445,82 @@ index 1852ede..d422f44 100644
  }
  
  Cartridge::~Cartridge()
+diff --git a/core/hw/naomi/naomi_roms_input.h b/core/hw/naomi/naomi_roms_input.h
+index afd643a..4696cda 100644
+--- a/core/hw/naomi/naomi_roms_input.h
++++ b/core/hw/naomi/naomi_roms_input.h
+@@ -192,6 +192,7 @@ InputDescriptors jambo_inputs = {
+ 	  {
+ 			{ NAOMI_UP_KEY, "LEVER UP", NAOMI_DOWN_KEY },	// This button uses P2 inputs for P1
+ 			{ NAOMI_DOWN_KEY, "LEVER DOWN", NAOMI_UP_KEY },	// This button uses P2 inputs for P1
++			{ NAOMI_BTN0_KEY, "THROW ROPE", NAOMI_DOWN_KEY }, // Same P2 contact as lever up
+ 			NAO_START_DESC
+ 			NAO_BASE_BTN_DESC
+ 			{ 0 },
+diff --git a/core/hw/pvr/Renderer_if.cpp b/core/hw/pvr/Renderer_if.cpp
+index 7b7e27c..1141d14 100644
+--- a/core/hw/pvr/Renderer_if.cpp
++++ b/core/hw/pvr/Renderer_if.cpp
+@@ -5,6 +5,7 @@
+ #include "hw/mem/_vmem.h"
+ #include "cheats.h"
+ #include "spg.h"
++#include "reios/reios.h"
+ 
+ /*
+ 
+@@ -156,7 +157,19 @@ void rend_term_renderer()
+ 	}
+ }
+ 
+-bool rend_frame(TA_context* ctx, bool draw_osd)
++// These games draw a narrow strip first, then the rest of the same buffer.
++// Presenting the strip alone can leave the scene frozen while audio continues.
++static bool firstDisplayStrip(unsigned top, unsigned bottom)
++{
++   if (settings.System != DC_PLATFORM_DREAMCAST)
++      return false;
++
++   const char *id = ip_meta.product_number;
++   return (top == 415 && bottom == 478 && !memcmp(id, "MK-5114950", 10)) // Toy Racer
++       || (top == 0 && bottom == 63 && !memcmp(id, "T-8110N   ", 10));   // Vanishing Point
++}
++
++static bool rend_frame(TA_context* ctx, bool strip)
+ {
+    if (renderer_changed || renderer == NULL)
+    {
+@@ -168,7 +181,7 @@ bool rend_frame(TA_context* ctx, bool draw_osd)
+    }
+    bool proc = renderer->Process(ctx);
+ #if !defined(TARGET_NO_THREADS)
+-   if (settings.rend.ThreadedRendering && (!proc || (!ctx->rend.isRenderFramebuffer && !ctx->rend.isRTT)))
++   if (!strip && settings.rend.ThreadedRendering && (!proc || (!ctx->rend.isRenderFramebuffer && !ctx->rend.isRTT)))
+ 	   // If rendering to texture, continue locking until the frame is rendered
+       re.Set();
+ #endif
+@@ -216,7 +229,10 @@ bool rend_single_frame(void)
+ 			return true;
+ 		}
+ 
+-		bool do_swp = rend_frame(_pvrrc, true);
++		const auto& pass = _pvrrc->rend;
++		const bool strip = settings.rend.ThreadedRendering && !pass.isRTT && !pass.isRenderFramebuffer
++				&& firstDisplayStrip(pass.fb_Y_CLIP.min, pass.fb_Y_CLIP.max);
++		bool do_swp = rend_frame(_pvrrc, strip) && !strip;
+ 		swap_pending = do_swp && !_pvrrc->rend.isRenderFramebuffer && FB_R_SOF1 != FB_W_SOF1
+ 				 && settings.rend.ThreadedRendering && settings.rend.DelayFrameSwapping;
+ 
+@@ -225,6 +241,9 @@ bool rend_single_frame(void)
+ 
+ 		//clear up & free data ..
+ 		FinishRender(_pvrrc);
++		// Free the single queue slot before allowing the game to submit the scene.
++		if (strip)
++			re.Set();
+ 		_pvrrc=0;
+ 
+ 		if (do_swp && !swap_pending)
 diff --git a/core/imgread/chd.cpp b/core/imgread/chd.cpp
 index 685a469..62514f7 100644
 --- a/core/imgread/chd.cpp
@@ -358,16 +578,137 @@ index 685a469..62514f7 100644
  		WARN_LOG(GDROM, "WARNING: chd: Total frames is wrong: %u frames in %zu tracks", total_frames, tracks.size());
  
 diff --git a/core/libretro/libretro.cpp b/core/libretro/libretro.cpp
-index ff18133..96ca3f6 100644
+index ff18133..766fecc 100644
 --- a/core/libretro/libretro.cpp
 +++ b/core/libretro/libretro.cpp
-@@ -1,3 +1,5 @@
+@@ -1,3 +1,6 @@
++#include <atomic>
 +#include <chrono>
 +static long long cabinetMicros() { return std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
  #include <cstdio>
  #include <cstdarg>
  #include <math.h>
-@@ -1182,6 +1184,7 @@ static void update_variables(bool first_startup)
+@@ -109,6 +112,41 @@ static bool devices_need_refresh = false;
+ static int device_type[4] = {-1,-1,-1,-1};
+ static int astick_deadzone = 0;
+ static int trigger_deadzone = 0;
++
++// Sonic R reduces each stick direction to one bit. Distribute button
++// presses over 30 Hz game updates, independent of host draw rate.
++struct DigitalSteering
++{
++   int direction = 0, remainder = 0;
++   u32 last = 0;
++   s8 output = 0;
++
++   s8 read(int x, u32 vblank)
++   {
++      if (!x) {
++         direction = 0;
++         return 0;
++      }
++      const int sign = x < 0 ? -1 : 1;
++      if (direction != sign) {
++         direction = sign;
++         remainder = 24576; // A quarter turn of stick input responds immediately.
++      } else if (vblank - last < 2)
++         return output;
++      last = vblank;
++      remainder += std::min(32767, sign * x);
++      output = 0;
++      if (remainder >= 32767) {
++         remainder -= 32767;
++         output = sign * 127;
++      }
++      return output;
++   }
++};
++static DigitalSteering steering;
++static u32 steering_vblank;
++static std::atomic<bool> digital_steering{false};
++
+ static bool digital_triggers = false;
+ static bool allow_service_buttons = false;
+ 
+@@ -174,6 +212,42 @@ retro_environment_t        environ_cb = NULL;
+ retro_environment_t        frontend_clear_thread_waits_cb = NULL;
+ static retro_rumble_interface rumble;
+ 
++// This snapshot predates libretro's audio buffer status API.
++#ifndef RETRO_ENVIRONMENT_SET_AUDIO_BUFFER_STATUS_CALLBACK
++#define RETRO_ENVIRONMENT_SET_AUDIO_BUFFER_STATUS_CALLBACK 62
++struct retro_audio_buffer_status_callback {
++   void (*callback)(bool active, unsigned occupancy, bool underrun);
++};
++#endif
++
++// RetroArch reports once before retro_run on the same thread that draws.
++// Consume each low reading only once, even when rend_single_frame loops.
++static bool audio_feedback, skip_pending, skipped_last;
++
++static void audio_buffer_status(bool active, unsigned fill, bool underrun)
++{
++   skip_pending = active && (underrun || fill < 33);
++}
++
++static void set_audio_feedback(bool enable)
++{
++   static retro_audio_buffer_status_callback cb = { audio_buffer_status };
++   skip_pending = skipped_last = false;
++   if (enable != audio_feedback) {
++      bool ok = environ_cb(RETRO_ENVIRONMENT_SET_AUDIO_BUFFER_STATUS_CALLBACK,
++                           enable ? &cb : nullptr);
++      audio_feedback = enable && ok;
++   }
++}
++
++bool skip_display_for_audio()
++{
++   if (!audio_feedback) return false;
++   skipped_last = skip_pending && !skipped_last;
++   skip_pending = false;
++   return skipped_last;
++}
++
+ void FlushCache();	// Arm dynarec (arm and x86 only)
+ bool rend_single_frame();
+ void rend_cancel_emu_wait();
+@@ -941,16 +1015,12 @@ static void update_variables(bool first_startup)
+    	settings.rend.DelayFrameSwapping = false;
+ 
+    var.key = CORE_OPTION_NAME "_frame_skipping";
+-   if (environ_cb(RETRO_ENVIRONMENT_GET_VARIABLE, &var) && var.value)
+-   {
+-	   if (!strcmp("disabled", var.value))
+-		   settings.pvr.ta_skip = 0;
+-	   else {
+-		   settings.pvr.ta_skip = std::max(0, std::min(6, var.value[0] - '0'));
+-	   }
+-   }
+-   else
+-	   settings.pvr.ta_skip = 0;
++   var.value = nullptr;
++   bool has_skip = environ_cb(RETRO_ENVIRONMENT_GET_VARIABLE, &var) && var.value;
++   bool automatic = has_skip && !strcmp("auto", var.value);
++   set_audio_feedback(automatic);
++   settings.pvr.ta_skip = (!has_skip || automatic || !strcmp("disabled", var.value))
++      ? 0 : std::max(0, std::min(6, var.value[0] - '0'));
+ 
+    var.key = CORE_OPTION_NAME "_enable_purupuru";
+    if (environ_cb(RETRO_ENVIRONMENT_GET_VARIABLE, &var) && var.value)
+@@ -963,6 +1033,11 @@ static void update_variables(bool first_startup)
+       }
+    }
+ 
++   var.key = CORE_OPTION_NAME "_digital_steering";
++   var.value = nullptr;
++   digital_steering = environ_cb(RETRO_ENVIRONMENT_GET_VARIABLE, &var)
++      && var.value && !strcmp("enabled", var.value);
++
+    var.key = CORE_OPTION_NAME "_analog_stick_deadzone";
+    var.value = NULL;
+ 
+@@ -1182,6 +1257,7 @@ static void update_variables(bool first_startup)
  
  void retro_run (void)
  {
@@ -375,7 +716,7 @@ index ff18133..96ca3f6 100644
     bool updated     = false;
  
     if (environ_cb(RETRO_ENVIRONMENT_GET_VARIABLE_UPDATE, &updated) && updated)
-@@ -1221,7 +1224,9 @@ void retro_run (void)
+@@ -1221,7 +1297,9 @@ void retro_run (void)
  	   dc_run();
     }
  #if defined(HAVE_OPENGL) || defined(HAVE_OPENGLES) || defined(HAVE_VULKAN)
@@ -385,7 +726,7 @@ index ff18133..96ca3f6 100644
  #endif
  #if !defined(TARGET_NO_THREADS)
     if (!settings.rend.ThreadedRendering)
-@@ -1229,6 +1234,41 @@ void retro_run (void)
+@@ -1229,6 +1307,41 @@ void retro_run (void)
  	   is_dupe = true;
  }
  
@@ -427,24 +768,26 @@ index ff18133..96ca3f6 100644
  void retro_reset (void)
  {
  #if !defined(TARGET_NO_THREADS)
-@@ -1247,6 +1287,7 @@ void retro_reset (void)
+@@ -1247,6 +1360,8 @@ void retro_reset (void)
  
     settings.dreamcast.cable = 3;
     update_variables(false);
 +   cabinetKeys = CabinetTestKeys{};
++   steering = DigitalSteering{};
     dc_reset(true);
  
  #if !defined(TARGET_NO_THREADS)
-@@ -1828,6 +1869,8 @@ static bool set_opengl_hw_render(u32 preferred)
+@@ -1828,6 +1943,9 @@ static bool set_opengl_hw_render(u32 preferred)
  // Loading/unloading games
  bool retro_load_game(const struct retro_game_info *game)
  {
 +
 +   cabinetKeys = CabinetTestKeys{};
++   steering = DigitalSteering{};
     const char *dir = NULL;
     const char *vmu_dir = NULL;
  #ifdef _WIN32
-@@ -2023,6 +2066,7 @@ bool retro_load_game(const struct retro_game_info *game)
+@@ -2023,6 +2141,7 @@ bool retro_load_game(const struct retro_game_info *game)
        snprintf(nvmem_file2, sizeof(nvmem_file2), "%s%s.nvmem2", save_dir, g_base_name);
     }
  
@@ -452,7 +795,23 @@ index ff18133..96ca3f6 100644
     dc_prepare_system();
  
     if (dc_init())
-@@ -2249,7 +2293,7 @@ const char* retro_get_system_directory(void)
+@@ -2047,6 +2166,7 @@ bool retro_load_game_special(unsigned game_type, const struct retro_game_info *i
+ 
+ void retro_unload_game(void)
+ {
++   set_audio_feedback(false);
+ 	INFO_LOG(COMMON, "Flycast unloading game");
+    if (game_data)
+       free(game_data);
+@@ -2202,6 +2322,7 @@ bool retro_unserialize(const void * data, size_t size)
+     custom_texture.Terminate();
+ 
+     result = dc_unserialize(&data_ptr, &total_size, size) ;
++    steering = DigitalSteering{};
+ 
+     mmu_set_state();
+     sh4_cpu.ResetCache();
+@@ -2249,7 +2370,7 @@ const char* retro_get_system_directory(void)
  
  void retro_get_system_info(struct retro_system_info *info)
  {
@@ -461,7 +820,29 @@ index ff18133..96ca3f6 100644
  #ifndef GIT_VERSION
  #define GIT_VERSION ""
  #endif
-@@ -2677,16 +2721,20 @@ static void UpdateInputStateNaomi(u32 port)
+@@ -2390,6 +2511,7 @@ unsigned retro_api_version(void)
+ //Reicast stuff
+ void os_DoEvents(void)
+ {
++   ++steering_vblank;
+ #if !defined(TARGET_NO_THREADS)
+ 	if (!settings.rend.ThreadedRendering)
+ #endif
+@@ -2485,7 +2607,12 @@ static void get_analog_stick( retro_input_state_t input_state_cb,
+    }
+ 
+    // output
+-   *p_analog_x = (s8)(analog_x >> 8);
++   if (player_index == 0 && stick == RETRO_DEVICE_INDEX_ANALOG_LEFT
++         && settings.System == DC_PLATFORM_DREAMCAST
++         && digital_steering.load(std::memory_order_relaxed))
++      *p_analog_x = steering.read(analog_x, steering_vblank);
++   else
++      *p_analog_x = (s8)(analog_x >> 8);
+    *p_analog_y = (s8)(analog_y >> 8);
+ }
+ 
+@@ -2677,16 +2804,20 @@ static void UpdateInputStateNaomi(u32 port)
                   ret |= (1 << id);
          }
  
@@ -484,8 +865,114 @@ index ff18133..96ca3f6 100644
                      setDeviceButtonStateMacro(ret, port, RETRO_DEVICE_JOYPAD, id);
                   break;
                default:
+diff --git a/core/libretro/libretro_core_options.h b/core/libretro/libretro_core_options.h
+index 09645eb..89a9af5 100644
+--- a/core/libretro/libretro_core_options.h
++++ b/core/libretro/libretro_core_options.h
+@@ -480,6 +480,17 @@ struct retro_core_option_definition option_defs_us[] = {
+       },
+       "disabled",
+    },
++   {
++      CORE_OPTION_NAME "_digital_steering",
++      "Wheel for Digital Steering",
++      "For games that read the stick as left or right. Turn the wheel farther for longer steering presses. Player 1 only.",
++      {
++         { "disabled", NULL },
++         { "enabled",  NULL },
++         { NULL, NULL },
++      },
++      "disabled",
++   },
+    {
+       CORE_OPTION_NAME "_analog_stick_deadzone",
+       "Analog Stick Deadzone",
+@@ -657,7 +668,7 @@ struct retro_core_option_definition option_defs_us[] = {
+    {
+       CORE_OPTION_NAME "_frame_skipping",
+       "Frame Skipping",
+-      "Sets the number of frames to skip between each displayed frame.",
++      "Auto skips at most one display frame when audio runs low. Numeric values skip a fixed number of frames.",
+       {
+          { "disabled",  NULL },
+          { "1",         NULL },
+@@ -666,6 +677,7 @@ struct retro_core_option_definition option_defs_us[] = {
+          { "4",         NULL },
+          { "5",         NULL },
+          { "6",         NULL },
++         { "auto",      "Auto (audio buffer)" },
+          { NULL, NULL },
+       },
+       "disabled",
+diff --git a/core/rend/TexCache.cpp b/core/rend/TexCache.cpp
+index b720d10..f5e75ec 100644
+--- a/core/rend/TexCache.cpp
++++ b/core/rend/TexCache.cpp
+@@ -16,6 +16,48 @@
+ #include <omp.h>
+ #endif
+ 
++#if defined(__ARM_NEON) && !defined(MSB_FIRST)
++#include <arm_neon.h>
++
++// Match YUV422's signed divisions, including truncation toward zero.
++template<int bits>
++static inline int16x8_t divideSigned(int16x8_t value)
++{
++	const int16x8_t bias = vandq_s16(vshrq_n_s16(value, 15), vdupq_n_s16((1 << bits) - 1));
++	return vshrq_n_s16(vaddq_s16(value, bias), bits);
++}
++
++static inline uint8x16_t yuvChannel(int16x8_t even, int16x8_t odd, int16x8_t offset)
++{
++	const uint8x8x2_t pair = vzip_u8(vqmovun_s16(vaddq_s16(even, offset)),
++			vqmovun_s16(vaddq_s16(odd, offset)));
++	return vcombine_u8(pair.val[0], pair.val[1]);
++}
++
++// Planar movie textures contain U,Y0,V,Y1 pairs. Compute chroma once per pair.
++static void convertMovie(u32 *dst, const u8 *src, u32 width, u32 stride, u32 height)
++{
++	const uint8x8_t mid = vdup_n_u8(128);
++	for (u32 y = 0; y < height; ++y, dst += width)
++	{
++		for (u32 x = 0; x < stride; x += 16, src += 32)
++		{
++			const uint8x8x4_t p = vld4_u8(src);
++			const int16x8_t u = vreinterpretq_s16_u16(vsubl_u8(p.val[0], mid));
++			const int16x8_t v = vreinterpretq_s16_u16(vsubl_u8(p.val[2], mid));
++			const int16x8_t a = vreinterpretq_s16_u16(vmovl_u8(p.val[1]));
++			const int16x8_t b = vreinterpretq_s16_u16(vmovl_u8(p.val[3]));
++			uint8x16x4_t rgba;
++			rgba.val[0] = yuvChannel(a, b, divideSigned<3>(vmulq_n_s16(v, 11)));
++			rgba.val[1] = yuvChannel(a, b, divideSigned<5>(vmlaq_n_s16(vmulq_n_s16(u, -11), v, -22)));
++			rgba.val[2] = yuvChannel(a, b, divideSigned<6>(vmulq_n_s16(u, 110)));
++			rgba.val[3] = vdupq_n_u8(255);
++			vst4q_u8(reinterpret_cast<u8 *>(dst + x), rgba);
++		}
++	}
++}
++#endif
++
+ u8* vq_codebook;
+ u32 palette_index;
+ bool KillTex=false;
+@@ -644,7 +686,12 @@ void BaseTextureCacheData::Update()
+ 		{
+ 			pb32.init(w, h);
+ 
+-			texconv32(&pb32, (u8*)&vram[sa], stride, h);
++#if defined(__ARM_NEON) && !defined(MSB_FIRST)
++			if (texconv32 == texYUV422_PL && stride <= w && stride % 16 == 0)
++				convertMovie(pb32.data(), &vram[sa], w, stride, h);
++			else
++#endif
++				texconv32(&pb32, (u8*)&vram[sa], stride, h);
+ 
+ #ifdef HAVE_TEXUPSCALE
+ 			// xBRZ scaling
 diff --git a/core/rend/gles/gles.cpp b/core/rend/gles/gles.cpp
-index 86df5f2..e2d4af7 100644
+index 86df5f2..bf8aba2 100644
 --- a/core/rend/gles/gles.cpp
 +++ b/core/rend/gles/gles.cpp
 @@ -1,9 +1,16 @@
@@ -686,15 +1173,15 @@ index 86df5f2..e2d4af7 100644
  	glDeleteProgram(gl.modvol_shader.program);
  	gl.modvol_shader.program = 0;
  }
-@@ -691,6 +740,63 @@ static void gl_term(void)
+@@ -691,6 +740,73 @@ static void gl_term(void)
  	gl_delete_shaders();
  }
  
 +// Disk cache is accessed at initialization only.
 +static void WarmPrograms()
 +{
-+    const bool naomi=settings.System==DC_PLATFORM_NAOMI;
-+    if (!naomi && settings.System!=DC_PLATFORM_DREAMCAST) return;
++    if (settings.System != DC_PLATFORM_DREAMCAST && settings.System != DC_PLATFORM_NAOMI
++        && settings.System != DC_PLATFORM_ATOMISWAVE) return;
 +    warming=true;
 +    #ifdef RUNOUT_CALIBRATION
 +    const auto start = std::chrono::steady_clock::now();
@@ -717,12 +1204,15 @@ index 86df5f2..e2d4af7 100644
 +    measure(0);
 +#endif
 +    binaries.start(gl.is_gles, gl.gl_major, gl.gl_minor);
++    auto warm = [](unsigned k) {
++        return GetProgram((k >> 13) & 1, (k >> 14) & 1,
++            (k >> 12) & 1, (k >> 11) & 1, (k >> 10) & 1, (k >> 8) & 3, (k >> 7) & 1,
++            (k >> 5) & 3, (k >> 4) & 1, (k >> 3) & 1, (k >> 2) & 1, (k >> 1) & 1, k & 1);
++    };
 +    unsigned ready = 0;
 +    for (unsigned k : runout::pool) {
 +        binaries.slot = ready;
-+        PipelineShader *shader = GetProgram((k >> 13) & 1, (k >> 14) & 1,
-+            (k >> 12) & 1, (k >> 11) & 1, (k >> 10) & 1, (k >> 8) & 3, (k >> 7) & 1,
-+            (k >> 5) & 3, (k >> 4) & 1, (k >> 3) & 1, (k >> 2) & 1, (k >> 1) & 1, k & 1);
++        PipelineShader *shader = warm(k);
 +        GLint linked = 0;
 +        glGetProgramiv(shader->program, GL_LINK_STATUS, &linked);
 +        if (!linked || gl.shaders.find(k) == gl.shaders.end()) {
@@ -735,6 +1225,13 @@ index 86df5f2..e2d4af7 100644
 +#ifdef RUNOUT_CALIBRATION
 +        if (ready==23 || ready==runout::poolSize) measure(ready);
 +#endif
++    }
++    // Faster Than Speed also needs six variants when the race starts.
++    // Link them in RAM at startup. No extra binary slots or runtime writes.
++    if (settings.System == DC_PLATFORM_ATOMISWAVE && !strcmp(naomi_game_id, "FASTER THAN SPEED")) {
++        binaries.dir.clear();
++        for (unsigned k : {0x4310, 0x4350, 0x5300, 0x5310, 0x5340, 0x5350})
++            warm(k);
 +    }
 +    glcache.UseProgram(gl.modvol_shader.program);
 +    warming=false;
@@ -750,7 +1247,7 @@ index 86df5f2..e2d4af7 100644
  static bool gl_create_resources(void)
  {
  	/* create VBOs */
-@@ -710,6 +816,7 @@ static bool gl_create_resources(void)
+@@ -710,6 +826,7 @@ static bool gl_create_resources(void)
  	gl.modvol_shader.normal_matrix  = glGetUniformLocation(gl.modvol_shader.program, "normal_matrix");
  	gl.modvol_shader.depth_scale = glGetUniformLocation(gl.modvol_shader.program, "depth_scale");
  	gl.modvol_shader.sp_ShaderColor = glGetUniformLocation(gl.modvol_shader.program, "sp_ShaderColor");
@@ -758,7 +1255,7 @@ index 86df5f2..e2d4af7 100644
  
  	return true;
  }
-@@ -872,11 +979,8 @@ static bool RenderFrame(void)
+@@ -872,11 +989,8 @@ static bool RenderFrame(void)
  
  	ShaderUniforms.PT_ALPHA=(PT_ALPHA_REF&0xFF)/255.0f;
  
@@ -772,7 +1269,23 @@ index 86df5f2..e2d4af7 100644
  
  	//setup render target first
  	if (is_rtt)
-@@ -1153,4 +1257,4 @@ struct glesrend : Renderer
+@@ -1065,8 +1179,15 @@ void rend_set_fb_scale(float x, float y)
+ 	fb_scale_y = y;
+ }
+ 
++extern bool skip_display_for_audio();
++
+ bool ProcessFrame(TA_context* ctx)
+ {
++   // Skip before texture conversion, including direct framebuffer uploads.
++   // Never discard a render-to-texture pass needed by a subsequent frame.
++   if (!ctx->rend.isRTT && skip_display_for_audio())
++      return false;
++
+    ctx->rend_inuse.lock();
+ 
+    if (KillTex)
+@@ -1153,4 +1274,4 @@ struct glesrend : Renderer
  	}
  };
  

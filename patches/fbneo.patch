@@ -44,8 +44,73 @@ index 2eb7e46..6200f0d 100644
  	if (prev_shift != shiftinput && shiftinput) {
  		bBurnShiftStatus = !bBurnShiftStatus;
  		BurnShiftSetStatus(bBurnShiftStatus);
+diff --git a/src/burn/devices/joyprocess.cpp b/src/burn/devices/joyprocess.cpp
+index 518b28f..94b3de9 100644
+--- a/src/burn/devices/joyprocess.cpp
++++ b/src/burn/devices/joyprocess.cpp
+@@ -111,6 +111,21 @@ UINT8 ProcessAnalog(INT16 anaval, INT32 reversed, INT32 flags, UINT8 scalemin, U
+ 
+ UINT8 ProcessAnalog(INT16 anaval, INT32 reversed, INT32 flags, UINT8 scalemin, UINT8 scalemax, UINT8 centerval)
+ {
++#ifdef __LIBRETRO__
++    // These drivers use centred controls for steering, INPUT_LINEAR for pedals.
++    // Map straight to the driver's range, avoiding the second thumbstick
++    // deadzone and the extra truncation to 7 bits around the centre.
++    extern bool runout_wheel;
++    if (runout_wheel && !(flags & INPUT_LINEAR) && centerval == 0x80) {
++        INT32 x = reversed ? -(INT32)anaval : (INT32)anaval;
++        if (x <= -1023) return scalemin;
++        if (x >= 1023) return scalemax;
++        INT32 mid = (scalemin + scalemax + 1) / 2;
++        // Round each side from the same neutral value.
++        return x < 0 ? mid - ((-x) * (mid - scalemin) + 511) / 1023
++                     : mid + (x * (scalemax - mid) + 511) / 1023;
++    }
++#endif
+     UINT8 linear_min = 0, linear_max = 0;
+ 
+     if (flags & INPUT_MIGHTBEDIGITAL && (UINT16)anaval == 0xffff) {
+diff --git a/src/burn/drv/konami/d_nemesis.cpp b/src/burn/drv/konami/d_nemesis.cpp
+index 594024d..ee4f7b2 100644
+--- a/src/burn/drv/konami/d_nemesis.cpp
++++ b/src/burn/drv/konami/d_nemesis.cpp
+@@ -1385,6 +1385,11 @@ STDDIPINFO(Bubsys)
+ 
+ static UINT8 konamigt_read_wheel()
+ {
++#ifdef __LIBRETRO__
++    // Do not apply a second steering curve on top of the cabinet gain.
++    extern bool runout_wheel;
++    if (runout_wheel) return ProcessAnalog(AnalogPort0, 0, 0, 0x00, 0xff);
++#endif
+ 	static UINT8 CURVE_Logy[] = {
+ 		0x00, 0x01, 0x13, 0x1d, 0x25, 0x2b, 0x2f, 0x33, 0x37, 0x3a, 0x3d, 0x3f, 0x41, 0x44, 0x46, 0x47,
+ 		0x49, 0x4b, 0x4c, 0x4d, 0x4f, 0x50, 0x51, 0x52, 0x54, 0x55, 0x56, 0x57, 0x58, 0x59, 0x59, 0x5a,
+diff --git a/src/burn/drv/konami/d_wecleman.cpp b/src/burn/drv/konami/d_wecleman.cpp
+index 7e5196e..beb868c 100644
+--- a/src/burn/drv/konami/d_wecleman.cpp
++++ b/src/burn/drv/konami/d_wecleman.cpp
+@@ -425,6 +425,18 @@ static UINT16 wecleman_protection_r()
+ 
+ static UINT8 steer_nice()
+ {
++#ifdef __LIBRETRO__
++    extern bool runout_wheel;
++    if (runout_wheel && game_select == 1) {
++        // Hot Chase ignores the first four ADC counts on either side of
++        // 0x80 and saturates at 16. Spread counts 5..16 over the wheel
++        // travel already shaped by RetroArch, keeping neutral exact.
++        if (Analog0 == 0) return 0x80;
++        INT32 turn = 5 + abs((INT32)Analog0) * 12 / 1024;
++        if (turn > 16) turn = 16;
++        return 0x80 + (Analog0 < 0 ? -turn : turn);
++    }
++#endif
+ 	// logarithmic curve for nicer steering - dink (June 05, 2020)
+ 
+ 	const UINT8 curve[] = {
 diff --git a/src/burn/drv/sega/d_segas32.cpp b/src/burn/drv/sega/d_segas32.cpp
-index 8be6d1b..d47fd03 100644
+index 8be6d1b..ca679df 100644
 --- a/src/burn/drv/sega/d_segas32.cpp
 +++ b/src/burn/drv/sega/d_segas32.cpp
 @@ -2655,8 +2655,11 @@ static void v25_protection_init(UINT8 *table)
@@ -60,15 +125,21 @@ index 8be6d1b..d47fd03 100644
  	GenericTilesExit();
  	if (has_gun) {
  		BurnGunExit();
-@@ -3605,13 +3608,17 @@ static void sprite_erase_buffer()
+@@ -3605,13 +3608,23 @@ static void sprite_erase_buffer()
  	if (is_multi32) BurnBitmapFill(MIXER_LAYER_MULTISPR+5, 0xffff);
  }
  
++static bool runout_s32()
++{
++    const char *name = BurnDrvGetTextA(DRV_NAME);
++    return name && (!strcmp(name,"orunners") || !strcmp(name,"radr") ||
++                    !strcmp(name,"f1en") || !strcmp(name,"slipstrmh"));
++}
++
 +extern bool RunoutSwapPixels(INT32, INT32);
  static void sprite_swap_buffers()
  {
-+    const char *name = BurnDrvGetTextA(DRV_NAME);
-+    const bool fast = is_radr || (name && !strcmp(name,"orunners"));
++    const bool fast = runout_s32();
  	clip_struct *clip = BurnBitmapClipDims(MIXER_LAYER_SPRITES+5);
  
  	UINT16 *src = BurnBitmapGetPosition(MIXER_LAYER_SPRITES+5, 0, 0);
@@ -78,7 +149,7 @@ index 8be6d1b..d47fd03 100644
  	for (INT32 i = 0; i < clip->nMaxx * clip->nMaxy; i++)
  	{
  		INT32 t = dst[i];
-@@ -3625,6 +3632,7 @@ static void sprite_swap_buffers()
+@@ -3625,6 +3638,7 @@ static void sprite_swap_buffers()
  		src = BurnBitmapGetPosition(MIXER_LAYER_MULTISPR+5, 0, 0);
  		dst = BurnBitmapGetPosition(MIXER_LAYER_MULTISPR_2+5, 0, 0);
  
@@ -86,7 +157,7 @@ index 8be6d1b..d47fd03 100644
  		for (INT32 i = 0; i < clip->nMaxx * clip->nMaxy; i++)
  		{
  			INT32 t = dst[i];
-@@ -3694,7 +3702,19 @@ static void sprite_swap_buffers()
+@@ -3694,7 +3708,19 @@ static void sprite_swap_buffers()
  		}                                                                   \
  	}
  
@@ -107,7 +178,7 @@ index 8be6d1b..d47fd03 100644
  {
  	static const INT32 transparency_masks[4][4] =
  	{
-@@ -3704,13 +3724,16 @@ static INT32 draw_one_sprite(UINT16 const *data, INT32 xoffs, INT32 yoffs, const
+@@ -3704,13 +3730,16 @@ static INT32 draw_one_sprite(UINT16 const *data, INT32 xoffs, INT32 yoffs, const
  		{ 0x1fff, 0x0fff, 0x07ff, 0x03ff }
  	};
  
@@ -125,7 +196,7 @@ index 8be6d1b..d47fd03 100644
  	INT32 indlocal = BURN_ENDIAN_SWAP_INT16(data[0]) & 0x1000;
  	INT32 shadow   = (BURN_ENDIAN_SWAP_INT16(data[0]) & 0x0800) && (sprite_control_latched[0x0a/2] & 1);
  	INT32 fromram  = BURN_ENDIAN_SWAP_INT16(data[0]) & 0x0400;
-@@ -3745,7 +3768,7 @@ static INT32 draw_one_sprite(UINT16 const *data, INT32 xoffs, INT32 yoffs, const
+@@ -3745,7 +3774,7 @@ static INT32 draw_one_sprite(UINT16 const *data, INT32 xoffs, INT32 yoffs, const
  		goto bail;
  
  	// sprite group modes 0-3 take the top group bit from palette bit 15, the other modes use pixel bit 15 for shadows
@@ -134,7 +205,7 @@ index 8be6d1b..d47fd03 100644
  		color |= BURN_ENDIAN_SWAP_INT16(data[7]) & 0x8000;
  	else
  		color |= 0x8000;
-@@ -3766,7 +3789,7 @@ static INT32 draw_one_sprite(UINT16 const *data, INT32 xoffs, INT32 yoffs, const
+@@ -3766,7 +3795,7 @@ static INT32 draw_one_sprite(UINT16 const *data, INT32 xoffs, INT32 yoffs, const
  	/* clamp to within the memory region size */
  	if (fromram)
  	{
@@ -143,7 +214,7 @@ index 8be6d1b..d47fd03 100644
  		addrmask = (0x20000 / 4) - 1;
  	}
  	else
-@@ -3838,7 +3861,8 @@ static INT32 draw_one_sprite(UINT16 const *data, INT32 xoffs, INT32 yoffs, const
+@@ -3838,7 +3867,8 @@ static INT32 draw_one_sprite(UINT16 const *data, INT32 xoffs, INT32 yoffs, const
  	for (INT32 y = ypos; y != ytarget; y += ydelta)
  	{
  		/* skip drawing if not within the inclusive cliprect */
@@ -153,7 +224,7 @@ index 8be6d1b..d47fd03 100644
  		{
  			INT32 do_clipout = (y >= clipout.nMiny && y < clipout.nMaxy);
  			UINT16 *const dest = bitmap + y * 512;
-@@ -3901,9 +3925,9 @@ bail:
+@@ -3901,9 +3931,9 @@ bail:
  	return (indirect && indlocal) ? 2 : 0;
  }
  
@@ -165,7 +236,7 @@ index 8be6d1b..d47fd03 100644
  	clip_struct outerclip, clipin, clipout;
  	INT32 xoffs = 0, yoffs = 0;
  	INT32 numentries = 0;
-@@ -3928,7 +3952,7 @@ static void sprite_render_list()
+@@ -3928,7 +3958,7 @@ static void sprite_render_list()
  		{
  			/* command 0 = draw sprite */
  			case 0:
@@ -174,7 +245,7 @@ index 8be6d1b..d47fd03 100644
  				break;
  
  			/* command 1 = set clipping */
-@@ -3999,7 +4023,7 @@ static void update_sprites()
+@@ -3999,7 +4029,7 @@ static void update_sprites()
  	if (sprite_control[0] & 1)
  	{
  		sprite_swap_buffers();
@@ -183,7 +254,7 @@ index 8be6d1b..d47fd03 100644
  	}
  
  	sprite_control[0] = 0;
-@@ -4054,7 +4078,7 @@ static inline UINT16 *get_layer_scanline(INT32 layer, INT32 scanline)
+@@ -4054,7 +4084,7 @@ static inline UINT16 *get_layer_scanline(INT32 layer, INT32 scanline)
  	return BurnBitmapGetPosition(5 + layer, 0, scanline);
  }
  
@@ -192,7 +263,7 @@ index 8be6d1b..d47fd03 100644
  {
  	UINT16 *m_paletteram = (UINT16*)DrvPalRAM[which];
  	INT32 blendenable = mixer_control[which][0x4e/2] & 0x0800;
-@@ -4213,7 +4237,8 @@ static void mix_all_layers(INT32 which, INT32 xoffs, const clip_struct cliprect,
+@@ -4213,7 +4243,8 @@ static void mix_all_layers(INT32 which, INT32 xoffs, const clip_struct cliprect,
  	}
  
  	/* loop over rows */
@@ -202,7 +273,7 @@ index 8be6d1b..d47fd03 100644
  	{
  		UINT16 *dest = pTransDraw + (y * nScreenWidth) + xoffs;
  		UINT16 *layerbase[8];
-@@ -4275,6 +4300,11 @@ static void mix_all_layers(INT32 which, INT32 xoffs, const clip_struct cliprect,
+@@ -4275,6 +4306,11 @@ static void mix_all_layers(INT32 which, INT32 xoffs, const clip_struct cliprect,
  
  			/* compute R, G, B */
  			INT32 const *rgbdelta = &rgboffs[first->coloroffs][0];
@@ -214,7 +285,7 @@ index 8be6d1b..d47fd03 100644
  			INT32 r = ((firstpix >>  0) & 0x1f) + rgbdelta[0];
  			INT32 g = ((firstpix >>  5) & 0x1f) + rgbdelta[1];
  			INT32 b = ((firstpix >> 10) & 0x1f) + rgbdelta[2];
-@@ -4379,6 +4409,112 @@ static void mix_all_layers(INT32 which, INT32 xoffs, const clip_struct cliprect,
+@@ -4379,6 +4415,111 @@ static void mix_all_layers(INT32 which, INT32 xoffs, const clip_struct cliprect,
  //	}
  }
  
@@ -266,8 +337,7 @@ index 8be6d1b..d47fd03 100644
 +static void start_mixer()
 +{
 +    tried_mixer = true;
-+    const char *name = BurnDrvGetTextA(DRV_NAME);
-+    if (!name || (strcmp(name,"radr") && strcmp(name,"orunners"))) return;
++    if (!runout_s32()) return;
 +    pthread_attr_t attr;
 +    if (pthread_attr_init(&attr)) return;
 +    if (!pthread_attr_setstacksize(&attr, 256*1024)) {
@@ -327,7 +397,7 @@ index 8be6d1b..d47fd03 100644
  static void draw_screen(INT32 which)
  {
  	clip_struct cliprect;
-@@ -4394,7 +4530,23 @@ static void draw_screen(INT32 which)
+@@ -4394,7 +4535,23 @@ static void draw_screen(INT32 which)
  	}
  
  	UINT16 enablemask = update_tilemaps(cliprect);
@@ -352,7 +422,7 @@ index 8be6d1b..d47fd03 100644
  }
  
  static INT32 SingleScreenModeChangeCheck()
-@@ -4555,6 +4707,8 @@ static void check_opposites()
+@@ -4555,6 +4712,8 @@ static void check_opposites()
  	}
  }
  
@@ -361,17 +431,16 @@ index 8be6d1b..d47fd03 100644
  static INT32 DrvFrame()
  {
  	if (DrvReset) {
-@@ -4642,6 +4796,9 @@ static INT32 DrvFrame()
+@@ -4642,6 +4801,8 @@ static INT32 DrvFrame()
  	v60Open(0);
  	if (use_v25) VezOpen(0);
  	ZetOpen(0);
-+    const char *game = BurnDrvGetTextA(DRV_NAME);
-+    if (game && (!strcmp(game, "orunners") || !strcmp(game, "radr")))
++    if (runout_s32())
 +        Z80System32ROM(DrvZ80ROM);
  
  	for (INT32 i = 0; i < nInterleave; i++)
  	{
-@@ -4694,6 +4851,7 @@ static INT32 DrvFrame()
+@@ -4694,6 +4855,7 @@ static INT32 DrvFrame()
  		CPU_RUN_TIMER(2);
  	}
  
@@ -379,7 +448,7 @@ index 8be6d1b..d47fd03 100644
  	ZetClose();
  	if (use_v25) VezClose();
  	v60Close();
-@@ -4717,6 +4875,7 @@ static INT32 DrvFrame()
+@@ -4717,6 +4879,7 @@ static INT32 DrvFrame()
  		}
  	}
  
@@ -387,8 +456,118 @@ index 8be6d1b..d47fd03 100644
  	if (pBurnDraw) {
  		BurnDrvRedraw();
  	}
+diff --git a/src/burn/drv/sega/sys16_gfx.cpp b/src/burn/drv/sega/sys16_gfx.cpp
+index 57feb6b..8183586 100644
+--- a/src/burn/drv/sega/sys16_gfx.cpp
++++ b/src/burn/drv/sega/sys16_gfx.cpp
+@@ -2690,7 +2690,11 @@ inline static void YBoardDrawPixel(INT32 x, UINT32 ind, UINT32 colourpri, UINT16
+ 	}
+ }
+ 
+-static void YBoardRenderSpriteLayer()
++// which of parts threads draws sprite framebuffer row y
++#define YBOARD_ROW_PART(y, parts)	(((y) >> 4) % (parts))
++// A band owns both the clear and all sprite writes to its rows.
++// Keep the original list walk and zoom accumulation in both bands.
++static void YBoardRenderSpriteLayer(INT32 part, INT32 parts)
+ {
+ 	UINT8 numbanks = System16Sprite2RomSize / 0x80000;
+ 	const UINT64 *spritebase = (const UINT64 *)System16Sprites2;
+@@ -2703,7 +2707,7 @@ static void YBoardRenderSpriteLayer()
+ 	memset(visited, 0, sizeof(visited));
+ 
+ 	for (INT32 y = 0; y <= 511; y++)
+-		if (!(BURN_ENDIAN_SWAP_INT16(rotatebase[y & ~1]) & 0xc000))
++		if (YBOARD_ROW_PART(y, parts) == part && !(BURN_ENDIAN_SWAP_INT16(rotatebase[y & ~1]) & 0xc000))
+ 			memset(pTempDraw + (y * 512), 0xff, 512 * sizeof(UINT16));
+ 
+ 	for (data = (UINT16*)System16SpriteRam2; !(BURN_ENDIAN_SWAP_INT16(data[0]) & 0x8000) && !visited[next]; data = (UINT16*)System16SpriteRam2 + next * 8)
+@@ -2763,7 +2767,7 @@ static void YBoardRenderSpriteLayer()
+ 					break;
+ 
+ 				/* if either bit is set, skip the rest for this scanline */
+-				if (!(minx & 0xc000))
++				if (!(minx & 0xc000) && YBOARD_ROW_PART(y, parts) == part)
+ 				{
+ 					/* clamp min/max to the cliprect */
+ 					minx -= 0x600;
+@@ -3708,11 +3712,12 @@ static UINT8 YBoardFrameSkip[0x1000];		/* left out: see YBoardVisiblePixels */
+ // draws half of the sprite framebuffer's rows, or the lower half of the
+ // rotated screen, while the calling thread does the rest.
+ 
+-// which of parts threads draws sprite framebuffer row y
+-#define YBOARD_ROW_PART(y, parts)	(((y) >> 4) % (parts))
+ static void YBoardDrawSpriteBand(INT32 part, INT32 parts);
+ static void System16RotateDrawScaledRows(INT32 y0, INT32 y1);
+ 
++static void System16RotateRows(INT32 y0, INT32 y1);
++#define YBOARD_JOB_NATIVE_SPRITES 3
++#define YBOARD_JOB_NATIVE_ROTATE 4
+ #define YBOARD_JOB_SPRITES	1
+ #define YBOARD_JOB_ROTATE	2
+ static volatile INT32 YBoardJob = 0, YBoardJobY0 = 0, YBoardJobY1 = 0;
+@@ -3720,7 +3725,11 @@ static INT32 YBoardThreadsOn = 0;
+ 
+ static void YBoardThreadJob()
+ {
+-	if (YBoardJob == YBOARD_JOB_SPRITES)
++	if (YBoardJob == YBOARD_JOB_NATIVE_SPRITES)
++		YBoardRenderSpriteLayer(YBoardJobY0, YBoardJobY1);
++	else if (YBoardJob == YBOARD_JOB_NATIVE_ROTATE)
++		System16RotateRows(YBoardJobY0, YBoardJobY1);
++	else if (YBoardJob == YBOARD_JOB_SPRITES)
+ 		YBoardDrawSpriteBand(YBoardJobY0, YBoardJobY1);		/* part, parts */
+ 	else if (YBoardJob == YBOARD_JOB_ROTATE)
+ 		System16RotateDrawScaledRows(YBoardJobY0, YBoardJobY1);
+@@ -4705,7 +4714,7 @@ static void HangonRenderRoadLayer(INT32 priority)
+ Rotation Layer Rendering
+ ====================================================*/
+ 
+-void System16RotateDraw()
++static void System16RotateRows(INT32 y0, INT32 y1)
+ {
+ 	UINT16 *pRotateBuff = (UINT16*)System16RotateRamBuff;
+ 
+@@ -4718,11 +4727,11 @@ void System16RotateDraw()
+ 	INT32 x, y;
+ 
+ 	/* advance forward based on the clip rect */
+-	currx += dxx * (0 + 27) + dxy * 0;
+-	curry += dyx * (0 + 27) + dyy * 0;
++	currx += dxx * (0 + 27) + dxy * y0;
++	curry += dyx * (0 + 27) + dyy * y0;
+ 
+ 	/* loop over screen Y coordinates */
+-	for (y = 0; y <= 223; y++)
++	for (y = y0; y < y1; y++)
+ 	{
+ 		UINT16* pPixel = pTransDraw + (y * 320);
+ 		UINT16* pSrc = pTempDraw;
+@@ -8227,8 +8236,20 @@ INT32 YBoardRender()
+ 		System16RotateDrawScaled();
+ 		YBoardSystem16BRenderSpriteLayerScaled();
+ 	} else {
+-		YBoardRenderSpriteLayer();
+-		System16RotateDraw();
++		// Reuse the scaled renderer's worker for native Power Drift.
++		const bool parallel = !strcmp(BurnDrvGetTextA(DRV_NAME), "pdrift");
++		if (parallel && YBoardThreadsStart(YBOARD_JOB_NATIVE_SPRITES, 1, 2)) {
++			YBoardRenderSpriteLayer(0, 2);
++			YBoardThreadsWait();
++		} else {
++			YBoardRenderSpriteLayer(0, 1);
++		}
++		if (parallel && YBoardThreadsStart(YBOARD_JOB_NATIVE_ROTATE, 112, 224)) {
++			System16RotateRows(0, 112);
++			YBoardThreadsWait();
++		} else {
++			System16RotateRows(0, 224);
++		}
+ 		YBoardSystem16BRenderSpriteLayer();
+ 	}
+ 	BurnTransferCopy(System16Palette);
 diff --git a/src/burner/libretro/libretro.cpp b/src/burner/libretro/libretro.cpp
-index 7cbb28f..e4fe1fc 100644
+index 7cbb28f..de4518f 100644
 --- a/src/burner/libretro/libretro.cpp
 +++ b/src/burner/libretro/libretro.cpp
 @@ -4,6 +4,48 @@
@@ -440,16 +619,29 @@ index 7cbb28f..e4fe1fc 100644
  #include "burner.h"
  #include "burnint.h"
  #include "aud_dsp.h"
-@@ -100,6 +142,8 @@ static bool bRomdataStarting         = false;
+@@ -100,6 +142,21 @@ static bool bRomdataStarting         = false;
  
  UINT32 nFrameskipType                      = 0;
  UINT32 nFrameskipThreshold                 = 0;
 +static UINT32 radr_since_draw;
 +static bool runout_orunners;
++bool runout_wheel;
++
++static bool runout_driving_game(const char *name)
++{
++    static const char *const games[] = {
++        "bigrun", "f1en", "fullthrl", "hangon1", "hangonjr", "hotchase",
++        "konamigt", "orunners", "outrun", "pdrift", "radr", "shangon",
++        "slipstrmh", "suzuka8h"
++    };
++    for (unsigned i=0; i<sizeof(games)/sizeof(games[0]); ++i)
++        if (!strcmp(name, games[i])) return true;
++    return false;
++}
  static UINT32 nFrameskipCounter            = 0;
  static UINT32 nAudioLatency                = 0;
  static bool bUpdateAudioLatency            = false;
-@@ -1488,6 +1532,7 @@ void retro_run()
+@@ -1488,6 +1545,7 @@ void retro_run()
  #endif
  
  	bool bSkipFrame = false;
@@ -457,7 +649,17 @@ index 7cbb28f..e4fe1fc 100644
  
  	InputMake();
  
-@@ -1515,10 +1560,15 @@ void retro_run()
+@@ -1504,7 +1562,8 @@ void retro_run()
+ 			break;
+ 		}
+ 
+-		if (!bSkipFrame || nFrameskipCounter >= FRAMESKIP_MAX)
++		// Keep steering visible even if audio feedback stays low.
++		if (!bSkipFrame || nFrameskipCounter >= (runout_wheel ? 1 : FRAMESKIP_MAX))
+ 		{
+ 			bSkipFrame        = false;
+ 			nFrameskipCounter = 0;
+@@ -1515,14 +1574,24 @@ void retro_run()
  	else if (!bLibretroSupportsAudioBuffStatus || nFrameskipType == 1)
  		bSkipFrame = !(nCurrentFrame % nFrameskip == 0);
  
@@ -475,7 +677,16 @@ index 7cbb28f..e4fe1fc 100644
  		{
  			float frame_time_msec = 100000.0f / nBurnFPS;
  			nAudioLatency = (UINT32)((6.0f * frame_time_msec) + 0.5f);
-@@ -1533,7 +1583,7 @@ void retro_run()
+ 			nAudioLatency = (nAudioLatency + 0x1F) & ~0x1F;
++			if (runout_wheel && nFrameskipType > 1) {
++				const char *game = BurnDrvGetTextA(DRV_NAME);
++				// Leave a wider buffer for Power Drift and Slip Stream's menus.
++				nAudioLatency = (!strcmp(game,"pdrift") || !strcmp(game,"slipstrmh")) ? 128 : 96;
++			}
+ 
+ 			struct retro_audio_buffer_status_callback buf_status_cb;
+ 			buf_status_cb.callback = retro_audio_buff_status_cb;
+@@ -1533,7 +1602,7 @@ void retro_run()
  			nAudioLatency = 0;
  			environ_cb(RETRO_ENVIRONMENT_SET_AUDIO_BUFFER_STATUS_CALLBACK, NULL);
  		}
@@ -484,11 +695,12 @@ index 7cbb28f..e4fe1fc 100644
  		bUpdateAudioLatency = false;
  	}
  
-@@ -2496,7 +2546,10 @@ static bool retro_load_game_common()
+@@ -2496,7 +2565,11 @@ static bool retro_load_game_common()
  		}
  
  		// Initialization done
 -		HandleMessage(RETRO_LOG_INFO, "[FBNeo] Driver successfully started\n");
++        runout_wheel = runout_driving_game(BurnDrvGetTextA(DRV_NAME));
 +        runout_begin_game(!strcmp(BurnDrvGetTextA(DRV_NAME), "radr"));
 +        runout_orunners = !strcmp(BurnDrvGetTextA(DRV_NAME), "orunners");
 +        if (runout_adaptive || runout_orunners) bUpdateAudioLatency = true;
@@ -496,16 +708,16 @@ index 7cbb28f..e4fe1fc 100644
  	}
  	else
  	{
-@@ -2966,6 +3019,7 @@ bool retro_load_game_special(unsigned game_type, const struct retro_game_info *i
+@@ -2966,6 +3039,7 @@ bool retro_load_game_special(unsigned game_type, const struct retro_game_info *i
  
  void retro_unload_game(void)
  {
-+    runout_begin_game(0); runout_orunners = false;
++    runout_begin_game(0); runout_orunners = runout_wheel = false;
  	if (nBurnDrvActive != ~0U)
  	{
  #ifdef BUILD_PGM2
 diff --git a/src/burner/libretro/retro_input.cpp b/src/burner/libretro/retro_input.cpp
-index 1f632c6..db01181 100644
+index 1f632c6..29bfa57 100644
 --- a/src/burner/libretro/retro_input.cpp
 +++ b/src/burner/libretro/retro_input.cpp
 @@ -446,6 +446,12 @@ static inline int input_cb_wrapper(unsigned port, unsigned device, unsigned inde
@@ -542,21 +754,104 @@ index 1f632c6..db01181 100644
  		if (strcmp("Service", szn) == 0) {
  			GameInpDigital2RetroInpKey(pgi, 0, RETRO_DEVICE_ID_JOYPAD_R3, szn);
  		}
+@@ -3189,12 +3198,15 @@ void InputMake(void)
+ 				INT32 nJoy = CinpJoyAxis(pgi->Input.JoyAxis.nJoy, pgi->Input.JoyAxis.nAxis);
+ 
+ 				if (pgi->nType == BIT_ANALOG_REL) {
++					// RetroArch has already shaped the wheel. Round toward zero
++					// on both sides and keep the stock filters on pedals.
++					extern bool runout_wheel;
++					const AxiBind &bind = sAxiBinds[pgi->Input.JoyAxis.nAxis];
++					const bool wheel = runout_wheel && pgi->Input.JoyAxis.nJoy == 0 &&
++						bind.index == RETRO_DEVICE_INDEX_ANALOG_LEFT && bind.id == RETRO_DEVICE_ID_ANALOG_X;
+ 					nJoy *= nAnalogSpeed;
+-					nJoy >>= 13;
+-
+-					// -- Deadzone handling --
+-					// Scale Deadzone to the Speed.  200 seems perfect for thumbsticks @ default speed
+-					const INT32 nDeadZone = 200 * nAnalogSpeed / 256;
++					nJoy = wheel ? nJoy / 8192 : nJoy >> 13;
++					const INT32 nDeadZone = wheel ? 0 : 200 * nAnalogSpeed / 256;
+ 
+ 					nJoy = AnalogDeadZone(nJoy, nDeadZone);
+ 
+diff --git a/src/cpu/v60/op6.c b/src/cpu/v60/op6.c
+index 64d98ae..9de8aea 100644
+--- a/src/cpu/v60/op6.c
++++ b/src/cpu/v60/op6.c
+@@ -209,6 +209,7 @@ static UINT32 opDBR(int reg) /* TRUSTED */
+ 	if (v60.reg[reg] != 0)
+ 	{
+ 		PC += (INT16)OpRead16(PC + 2);
++		if (PC == 0x81b3a) slipstream_scan();
+ 		return 0;
+ 	}
+ 
 diff --git a/src/cpu/v60/v60.cpp b/src/cpu/v60/v60.cpp
-index 8b972a2..3443aa6 100644
+index 8b972a2..5b29668 100644
 --- a/src/cpu/v60/v60.cpp
 +++ b/src/cpu/v60/v60.cpp
-@@ -1065,6 +1065,28 @@ static void set_irq_line(int irqline, int state)
+@@ -830,6 +830,33 @@ INLINE UINT32 v60_update_psw_for_exception(int is_interrupt, int target_level)
+ #include "op3.c"
+ #include "op4.c"
+ #include "op5.c"
++static int driving_wait;
++
++// Slip Stream scans a table of 16 work-RAM entries repeatedly in the
++// menus. Fast-forward only the seven-instruction path for inactive slots.
++// Leave a complete iteration to restore R1 and flags before the slice ends.
++static inline void slipstream_scan()
++{
++    const int cost = 7 * 8;
++    if (driving_wait != 4 || v60.irq_line != CLEAR_LINE || v60.end_run ||
++        v60_ICount < 2 * cost || v60.reg[15] != 0x200000 ||
++        v60.reg[0] < 2 || v60.reg[0] > 16 ||
++        v60.reg[10] != 0x200284 - 32 * v60.reg[0] || MemRead8(0x20382c))
++        return;
++    // Check both branches, the load and compare, stride, and DBR R0.
++    if (OpRead32(0x81b3a) != 0x382c4ff0 || OpRead32(0x81b3e) != 0xe6650000 ||
++        OpRead32(0x81b42) != 0x000a212d || OpRead32(0x81b46) != 0x62e221bc ||
++        OpRead8(0x81b4a) != 0x0d || OpRead32(0x81b56) != 0x20f42a84 ||
++        OpRead32(0x81b5a) != 0xc6000000 || OpRead8(0x81b5e) != 0xa0 ||
++        OpRead16(0x81b5f) != 0xffdd)
++        return;
++    while (v60_ICount >= 2 * cost && v60.reg[0] > 1 && MemRead32(v60.reg[10]) < 2) {
++        v60.reg[10] += 32;
++        --v60.reg[0];
++        v60_ICount -= cost;
++    }
++}
++
+ #include "op6.c"
+ #include "op7a.c"
+ 
+@@ -1065,6 +1092,44 @@ static void set_irq_line(int irqline, int state)
  
  // Actual cycles/instruction is unknown
  
-+// Two short work-RAM polls dominate the driving games. A pair costs 16
++// Short work-RAM polls dominate the driving games. A pair costs 16
 +// cycles in this interpreter. Batch only complete iterations inside the
 +// current CPU slice, leaving the last pair to update flags and PPC normally.
-+static int driving_wait;
 +static inline void batch_poll()
 +{
++    if (PC == 0x81b3a) slipstream_scan();
 +    if (!driving_wait || v60.irq_line != CLEAR_LINE || v60_ICount < 32) return;
++    // F1 Exhaust Note: INC.W counter, CLR1 bit 7, BE back to INC.W.
++    // No device sees private RAM during this slice. Only batch whole trips
++    // when the bit is already clear. Leave a full trip for flags and PPC.
++    if (driving_wait == 3) {
++        if (v60_ICount >= 48 && (PC == 0xfe7f16 || PC == 0xfe7f1a ||
++                (PC == 0xfe7f20 && _Z)) && v60.reg[25] == 0x208000 &&
++            !(MemRead32(0x20f080) & 0x80) &&
++            OpRead16(0xfe7f16)==0x39dc && OpRead16(0xfe7f18)==0x7084 &&
++            OpRead16(0xfe7f1a)==0x80a7 && OpRead16(0xfe7f1c)==0x39e7 &&
++            OpRead16(0xfe7f1e)==0x7080 && OpRead16(0xfe7f20)==0xf664) {
++            UINT32 trips = (v60_ICount - 24) / 24;
++            MemWrite32(0x20f084, MemRead32(0x20f084) + trips);
++            v60_ICount -= trips * 24;
++        }
++        return;
++    }
 +    UINT32 pairs = (v60_ICount - 16) / 16;
 +    if (driving_wait == 1 && (PC == 0x908 || PC == 0x90b) && v60.reg[24] == 0x20e000 &&
 +        (PC == 0x908 || _Z) && MemRead8(0x20e023)==0 &&
@@ -575,7 +870,7 @@ index 8b972a2..3443aa6 100644
  INT32 v60Run(int cycles)
  {
  	UINT32 inc;
-@@ -1072,6 +1094,7 @@ INT32 v60Run(int cycles)
+@@ -1072,6 +1137,7 @@ INT32 v60Run(int cycles)
  	v60.end_run = 0;
  	v60.cycles = cycles;
  	v60_ICount = cycles;
@@ -583,12 +878,12 @@ index 8b972a2..3443aa6 100644
  
  	if(v60.irq_line != CLEAR_LINE)
  		v60_try_irq();
-@@ -1130,6 +1153,8 @@ INT32 v60Idle(INT32 cycles)
+@@ -1130,6 +1196,8 @@ INT32 v60Idle(INT32 cycles)
  
  void v60NewFrame()
  {
 +    const char *name = BurnDrvGetTextA(DRV_NAME);
-+    driving_wait = !name ? 0 : !strcmp(name,"orunners") ? 1 : !strcmp(name,"radr") ? 2 : 0;
++    driving_wait = !name ? 0 : !strcmp(name,"orunners") ? 1 : !strcmp(name,"radr") ? 2 : !strcmp(name,"f1en") ? 3 : !strcmp(name,"slipstrmh") ? 4 : 0;
  	v60.current_cycles = 0;
  }
  

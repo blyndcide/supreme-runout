@@ -3,8 +3,19 @@ from pathlib import Path
 import tarfile
 
 config = Path('SYSTEM/config')
-for game in ('radr', 'orunners', 'dblaxle'):
-    fb = game != 'dblaxle'
+fbneo = config / 'FinalBurn Neo'
+defaults = (fbneo / 'FinalBurn Neo.opt').read_text().splitlines()
+assert 'fbneo-frameskip-type = "Manual"' in defaults
+assert 'fbneo-frameskip-manual-threshold = "33"' in defaults
+assert 'fbneo-allow-depth-32 = "disabled"' in defaults
+for preset in fbneo.glob('*.opt'):
+    options = preset.read_text().splitlines()
+    for game in ('f1en', 'slipstrmh', 'radr', 'orunners'):
+        assert f'fbneo-dipswitch-{game}-Steering_Response = "Linear"' in options, (game, preset)
+print('PASS FBNeo audio feedback, 16-bit rendering and linear System 32 wheel presets')
+
+for game in ('radr', 'orunners', 'dblaxle', 'superchs'):
+    fb = game in ('radr', 'orunners')
     base = config / ('FinalBurn Neo' if fb else 'MAME 2003 (0.78)') / game
     assert 'audio_latency = "96"' in (Path('GAMES/GameOverrides') / base.parent.name / (game + '.cfg')).read_text().splitlines()
     opts = base.with_suffix('.opt').read_text().splitlines()

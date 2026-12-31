@@ -18,9 +18,19 @@ Set `TEST_CABINET_SHELL` to a command such as `/bin/busybox ash` to run the stor
 
 The boot script configures 256 MiB logical LZ4 zRAM with swappiness 100. The root filesystem stays mounted.
 
-Flycast Lite preloads the same 43 shaders for every Dreamcast and NAOMI game. All 43 were compiled and verified on the cabinet’s Mali-G31. Each entry in `runout::pool` in `core/rend/gles/shader_profile.h` matches the corresponding `program-0.bin` through `program-42.bin` in `runtime/flycast-lite/shader-pool/`. Keep this order stable. Slots 40–42 cover effects used by Sonic R and F355.
+Flycast Lite preloads the same 43 shaders for Dreamcast, NAOMI and Atomiswave. All 43 were compiled and verified on the cabinet’s Mali-G31. Each entry in `runout::pool` in `core/rend/gles/shader_profile.h` matches the corresponding `program-0.bin` through `program-42.bin` in `runtime/flycast-lite/shader-pool/`. Keep this order stable. Slots 40–42 cover effects used by Sonic R and F355.
 
-The pool is read-only. Flycast ignores legacy `*-v2.keys` files and never saves shader discoveries or binaries. It compiles missing or incompatible programs in memory at startup. An effect outside the fixed set can still require compilation in memory during play.
+The pool is read-only. Flycast ignores legacy `*-v2.keys` files and never saves shader discoveries or binaries. It compiles missing or incompatible programs in memory at startup. Faster Than Speed also compiles six known race effects in RAM during warmup. An effect outside the fixed set can still require compilation in memory during play.
+
+Faster Than Speed and Maximum Speed use the same sparse ZIP loader as NAOMI Crazy Taxi and Jambo! Safari. The loader maps repeated 64 KiB blocks of erased flash to one private copy-on-write backing block. The original cartridge addresses and contents are preserved. Only Crazy Taxi uses the separate boot and cold caches.
+
+The Flycast Lite `auto` frame skipping setting uses RetroArch audio feedback. Below 33% full or on an underrun warning, the GLES renderer can omit one display frame. It never skips two consecutive display frames or a render-to-texture pass. If feedback is unavailable it draws normally. The `4wheelthunder`, `f1wrld`, `f355`, `ftspeed`, `sprally`, `tokyo2` and `wackyraces` presets enable this setting and request 96 ms of audio buffering. Hydro Thunder keeps its normal frame pacing and uses per-triangle transparency sorting.
+
+In threaded mode, Toy Racer (`MK-5114950`) draws the bottom strip first and Vanishing Point (`T-8110N`) draws the menu banner first. Flycast finishes the strip and frees the render queue before accepting the rest of the picture. Only the completed scene is presented. Full-screen passes and render-to-texture passes keep their original behavior.
+
+On little-endian ARM with NEON, the planar YUV422 converter processes 16 pixels at a time when the input stride is a multiple of 16 and fits the texture. The output uses the existing RGBA layout and signed rounding. Other layouts use the original converter.
+
+Test Drive Le Mans (`T15123N`) gives the sound CPU an extra sample step before the SH4 sees its command interrupt. This keeps sound transfers running while driving. Its batched mixer scales the effects signal down by four bits to match the single-sample mixer.
 
 Keep the shader pool with the matching core. Never package cartridge caches, saves, BIOS files or desktop GL binaries. Update `runtime.sha256` after changing the runtime.
 
@@ -84,6 +94,28 @@ The RetroArch udev patch shapes only the cabinet's `bte_controller` wheel (`ABS_
 `SYSTEM/retroarch.cfg` sets `input_steering_deadzone = "0.020000"` and `input_steering_center_gain = "0.600000"`. After removing the deadzone and rescaling the remaining travel to 0–1, the output magnitude is `x * (1 - (1 - gain) * (1 - x)^2)`. Both directions reach full lock. Keep the frontend stick response linear and additional core deadzones at zero to avoid stacking adjustments.
 
 For linear steering in one game, add `input_steering_center_gain = "1.000000"` to its existing `GAMES/GameOverrides/<core>/<ROM stem>.cfg`. Set `input_steering_deadzone = "0.000000"` there to remove the wheel deadzone too.
+
+The [Dreamcast port of Sonic R](https://github.com/jnmartin84/sonic-r/blob/main/source/dc/src/platform_dc.c#L717-L741) converts the stick to left and right button presses. The `sonicr.opt` preset alone enables Flycast Lite's **Wheel for Digital Steering** option. It applies the existing cabinet curve to steering through RetroArch, then Flycast uses the resulting stick magnitude to decide how often to turn. Each decision lasts two emulated video refreshes. Centering the wheel stops the turn immediately. Disable this option to restore the port's original threshold.
+
+### FinalBurn Neo
+
+The 14 driving presets pass the wheel through without the core's thumbstick deadzone. The pedal filters are unchanged. The System 32 presets select linear steering so RetroArch controls the response curve.
+
+Hot Chase ignores steering offsets of 1–4 counts from center (128). In a straightaway replay, offsets of 16 and above produced the same turn. Its FBNeo driver maps the wheel's nonzero range to offsets 5–16 in each direction. The shared WEC Le Mans driver keeps its original behavior.
+
+The default preset uses RGB565 and requests 96 ms of audio buffering. FBNeo's Manual mode uses frontend buffer feedback. Below 33% it may skip one draw, then must draw the next frame. Audio, inputs and the emulated CPUs continue on every frame. OutRunners and Rad Rally keep their separate pacing settings.
+
+Power Drift and Slip Stream request 128 ms throughout the game to cover short stalls. The extra 32 ms can increase sound delay. Power Drift uses FBNeo's existing Y-board worker at 320 × 224 for sprites and rotation. If the worker is unavailable, the main thread draws the entire frame.
+
+F1 Exhaust Note and Slip Stream use the existing System 32 sprite and mixer workers. The F1 Exhaust Note V60 shortcut checks the running instructions, RAM base, branch condition and interrupt state. It advances the wait counter for complete loop iterations in the current slice, leaving the interpreter to execute the final iteration. When testing, compare audio and video at identical draw rates with the same DIP settings.
+
+Slip Stream's V60 shortcut batches the menu loop over inactive entries only. It verifies the instructions, registers, interrupt state and remaining cycles, then stops before an active entry and leaves the final iteration to the interpreter.
+
+### MAME 2003
+
+Pole Position and Pole Position II use a relative dial. MAME converts wheel deflection to a dial speed of up to 3 steps per frame before the game's sensitivity setting. Other dial games keep 7. The conversion carries fractional steps across frames and clears them when the wheel returns to center.
+
+Double Axle and Super Chase share the TC0480SCP tile chip. For unrotated 320-pixel rows, MAME draws the visible background directly. Both presets use 30 kHz audio and request 96 ms of buffering. With automatic frameskip they normally draw 40 frames per second, dropping to 30 under sustained load. The games still process 60 frames of input and audio per emulated second.
 
 ### Attract mode
 

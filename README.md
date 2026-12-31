@@ -70,6 +70,8 @@ Use the wheel to steer and the shifter to move up and down in menus. On the defa
 
 ### Games for cabinet testing
 
+**South Park Rally (Dreamcast)** — Press the **red shifter button** to use the selected pickup, **right orange** to cycle pickups and **left orange** to throw a race item. In game menus, use gas to confirm and brake to go back.
+
 The additional 46 Nintendo 64 games use the standard N64 wheel and pedal mapping. Individual controls and performance still need testing. Jambo! Safari (NAOMI), Faster Than Speed and Maximum Speed (Atomiswave) use Flycast Lite. Keep their ZIPs intact in the matching `dreamcast` folders. Press left orange for a coin and Start to play. Use right orange for boost in Faster Than Speed.
 
 Expand the card before copying the full set. To hide a game, remove its ROM from the card. You can leave its cover in place.
@@ -78,6 +80,7 @@ Expand the card before copying the full set. To hide a game, remove its ROM from
 
 ### NAOMI
 
+- **Jambo! Safari** — Press **right orange** or push the **shifter up** to throw the rope. Pull the **shifter down** to reel it in.
 - **Crazy Taxi NAOMI Service** — To enter service menu, Press Start at the startup white NAOMI logo.
   - **Move down** — Hold both orange buttons and tap the brake once per item.
   - **Select** — Release the controls and press Start in the System Menu. Inside **Game Test Mode**, hold both orange buttons and Start for two seconds (Test).
@@ -120,7 +123,7 @@ On Linux, run `sh copy-games.sh` from the GAMES drive. Enter the folder containi
 Press **left orange** to insert a coin. On two-speed games, push the shifter up for low and pull down for high. F1 Exhaust Note and OutRunners use separate downshift and upshift inputs. The **red shifter button** activates boost in Super Hang-On, Full Throttle and Super Chase, and sounds the horn in Big Run.
 
 - **Crazy Taxi (NAOMI):** Put the unmodified split set `crzytaxi.zip` in `dreamcast/Crazy Taxi (NAOMI)/` and `naomi.zip` in `bios/` on GAMES. Keep both zipped. For Dreamcast, use `dreamcast/Crazy Taxi/crazytaxi.chd` instead.
-- **Double Axle:** Use one unmodified `dblaxle.zip` in `mame2003/Double Axle/`. The older 0.78 set can lack some sounds.
+- **Double Axle** — In the pre-race shop, turn the wheel to **NITRO** and press **Start** to buy a charge for $3,000. Select **EXIT** and press **Start**. During the race, press the **red shifter button** to use it. Use one unmodified `dblaxle.zip` in `mame2003/Double Axle/`. The older 0.78 set can lack some sounds.
 - **Pole Position I and II:** For split sets, keep `polepos1.zip` beside the selected game ZIP.
 
 ## Custom work
