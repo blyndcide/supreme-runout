@@ -6,12 +6,14 @@ Play arcade and console racing games on the **Arcade1Up OutRun Supreme** with th
 
 [Quick start](#quick-start) · [Arcade ROM sets](#arcade-games) · [RetroArch controls](#remap-controls) · [Changelog](CHANGELOG.md)
 
+> The experimental branch includes a new selector and game guides. The linked v1.12 download uses the earlier selector. Build this branch to try the changes below.
+
 ## Quick start
 
 1. **[Download the SD card image](https://github.com/blyndcide/supreme-runout/releases/download/v1.12/supreme-runout.img.zip)** or [build it yourself](BUILD.md). **Flashing erases the card.** Back up anything you want to keep. Extract the ZIP, then flash `supreme-runout.img` to a 2 GB to 512 GB card with [balenaEtcher](https://etcher.balena.io/). Verify the write. If Windows asks to format `SYSTEM`, **cancel**.
 2. **Let the cabinet expand the card.** `GAMES` starts with about 488 MiB free. You can add games that fit now. Safely eject the card, insert it with the cabinet off and power on. The cabinet expands `GAMES` to use the remaining space and keeps any games you added. Leave it on until setup finishes. Restart only if prompted.
 3. **Add your games.** Once the selector appears, power off before moving the card back to your computer. Open `GAMES` and put each ROM in its matching folder. The game folders are already there.
-4. **Play.** Safely eject the card and insert it with the cabinet powered off. Move the **shifter** up or down to choose a core. Turn the **wheel** to choose a game, then press **Start** or step on the gas.
+4. **Play.** Safely eject the card and insert it with the cabinet powered off. Move the **shifter** up or down to choose a core. Turn the **wheel** to choose a game, then press **Start** or step on the gas to see the controls. Press **Start** again to play or **left orange** to go back.
 
 ```text
 GAMES/
@@ -26,11 +28,17 @@ GAMES/
 
 The menu finds games automatically. The folder name is the display title. For optional cover art, use `cover.jpg`, `cover.jpeg` or `cover.png`.
 
+## How to play
+
+The controls screen waits for you. It shows each cabinet control with its action or the original controller button. If you change the default layout, the screen can show RetroPad buttons instead. Some games have their own in-game control settings.
+
+To check your wheel, pedals, shifter and buttons, select **System** and press the **red shifter button**. Hold **left orange** to return. This screen reads the controls without changing calibration.
+
 ## Attract mode
 
 Press the **yellow Music button** on the selector to switch between **ATTRACT ON** and **ATTRACT OFF**. The setting appears next to a yellow circle. New cards start with it off and remember your choice.
 
-When enabled, attract mode starts a random game after **one idle minute** on the selector and switches games every **ten minutes**. Adjusting the volume or muting the sound keeps the timer running. Use any other control to take over and play for as long as you like.
+When enabled, attract mode starts a random game after **one idle minute** on the selector and switches games every **ten minutes**. The controls screen advances automatically after five seconds. Use a control to take over and play for as long as you like. Volume and mute leave the running demo alone.
 
 Returning to the selector or using a control there restarts the one-minute countdown.
 
@@ -72,7 +80,7 @@ Use the wheel to steer and the shifter to move up and down in menus. On the defa
 
 **South Park Rally (Dreamcast)** — Press the **red shifter button** to use the selected pickup, **right orange** to cycle pickups and **left orange** to throw a race item. In game menus, use gas to confirm and brake to go back.
 
-The additional 46 Nintendo 64 games use the standard N64 wheel and pedal mapping. Individual controls and performance still need testing. Jambo! Safari (NAOMI), Faster Than Speed and Maximum Speed (Atomiswave) use Flycast Lite. Keep their ZIPs intact in the matching `dreamcast` folders. Faster Than Speed and Maximum Speed come with the wheel and pedals calibrated. Press left orange for a coin and Start to play. Push up for low and pull down for high in both games. Press the red shifter button or right orange to boost in Faster Than Speed.
+Most Nintendo 64 games use the standard wheel and pedal layout. Use the red button to fire in Extreme-G and XG2 or to do a wheelie in Road Rash 64. In South Park Rally on N64, press left orange to reverse. Some presets still need cabinet testing. Jambo! Safari (NAOMI), Faster Than Speed and Maximum Speed (Atomiswave) use Flycast Lite. Keep their ZIPs intact in the matching `dreamcast` folders. Faster Than Speed and Maximum Speed come with the wheel and pedals calibrated. Press left orange for a coin and Start to play. Push up for low and pull down for high in both games. Press the red shifter button or right orange to boost in Faster Than Speed.
 
 Expand the card before copying the full set. To hide a game, remove its ROM from the card. You can leave its cover in place.
 

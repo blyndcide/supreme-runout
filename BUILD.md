@@ -180,3 +180,47 @@ python3 tests/replay.py "$PRIVATE_GAMES_COPY" build/replay-pressure --frames 900
 - On Linux with a systemd user session, `--budget` creates a temporary scope per core with a 192 MiB pressure threshold, 256 MiB limit and no swap. The limit includes QEMU and charged file cache. The actual cabinet shares its RAM with the kernel and uses zRAM.
 - `--stall-ms` pauses the frontend every 360 steps starting at step 180 and lowers the simulated audio fill level. Each subsequent step pays off 3 ms of the simulated delay. This tests recovery after a stall. It does not benchmark an SD card.
 - Compare `results.csv` between runs with identical settings. Audio and video fingerprints sample the streams and may change in nondeterministic games. Timing columns measure the host under emulation. Never report them as cabinet FPS or actual audio underruns.
+
+## Selector and controls
+
+`SYSTEM/sdl/controls.json` ships next to the selector. Each game key combines the lowercase system folder and ROM filename. Games with the same layout can share a profile. For each profile, `map` holds the controller device ID followed by eight RetroPad destinations. The `actions` array uses those same eight positions.
+
+| Position | Cabinet input | RetroPad source |
+|---|---|---|
+| 1 | Gas | R2 |
+| 2 | Brake | L2 |
+| 3 | Shifter up | Up |
+| 4 | Shifter down | Down |
+| 5 | Red | X |
+| 6 | Left orange | B |
+| 7 | Right orange | A |
+| 8 | Start | Start |
+
+Prefer the action from the game manual and the configured controller mode. Keep the native button label when uncertain. Leave unused entries empty. The wheel and cabinet shortcuts are drawn separately. A guide describes the game's default settings. The selector reads the first available game, directory or core remap. It falls back to RetroPad labels or the remapping instructions for unrecognized layouts. An in-game change, such as selecting a different controller type inside a game's options, can still affect accuracy.
+
+Manual launches wait for a fresh Start press and release. Left orange returns to the selected game. Automatic launches show the guide for five seconds, then start with the existing ten-minute watcher. Taking over during the guide starts a manual game. The guide, artwork, font cache and input check all live in the selector process, which exits before gameplay. The extra transition texture is used only with an accelerated SDL renderer.
+
+With the cabinet build environment set, run `make test-panel` to exercise the actual ARM SDL code under QEMU. This test creates placeholder filenames in a temporary directory, renders all guides and checks the launch buttons and timing. For still previews, run the menu from a scratch directory containing `menu.ttf` and `controls.json`. Pass `--preview`, `--guide-preview`, `--attract-preview`, `--boot-preview` or `--inputs-preview`, followed by the GAMES directory and optional zero-based index from `--list`. The input preview uses simulated readings.
+
+## Experimental performance changes
+
+- Flycast Lite recycles the ARM32 compiler's intermediate instructions after emitting each block. Relinking retains the final condition. Debug builds keep the original instruction lists. The 17 MiB SH4 and 1 MiB ARM7 code buffers use a page-aligned, uninitialized section. The linker checks branch reach and initialization flushes the emitted helper instructions. The shader pool remains unchanged.
+- FBNeo draws visible road and tile spans in Full Throttle and clips sprite and tile work in Big Run. The 68000 path skips a callback when no driver registered one. The renderer regression test checks synthetic layers, tile maps, priorities and zoomed sprites.
+- GLideN64 processes complete linear CI8, RGBA16 and IA8 rows in groups of eight. The latter two use ARM NEON. Short, wrapping or repeated rows retain the scalar path. Run `python3 tests/texture_rows.py --arm` to check both parity cases and TMEM boundaries on ARM.
+
+## Optional smaller RetroArch build
+
+The default image keeps the full cabinet frontend. The optional English-only build removes network features, achievements, online updates, microphone, run-ahead, rewind and several unused desktop integrations. It keeps RGUI, udev, ALSA, Mali GLES, remapping and the cabinet steering curve. Compare with the full build on the same cabinet before deciding whether the memory savings are useful.
+
+Use the patched RetroArch revision linked above, a clean scratch directory, the ARM toolchain on PATH and the same `BOARD_SYSROOT`, `LIBROOT` and `QEMU_ARM` as the menu tests. The sysroot must have the board's pkg-config files under `usr/lib/pkgconfig`. With `RETROARCH_SRC` pointing to a local Git checkout that includes the specified revision, run from the project root.
+
+```sh
+project=$PWD
+work=$(mktemp -d)
+git -C "$RETROARCH_SRC" archive d9b9d6edd114627615f8de2844e45d76a63d41f7 | tar -x -C "$work"
+cd "$work"
+patch -p1 < "$project/patches/retroarch.patch"
+bash "$project/sources/build-retroarch-lite.sh"
+```
+
+The script produces `retroarch-lite` in the scratch directory and checks dynamic binding under QEMU. To build a separate image from it, use a separate checkout and replace only `runtime/retroarch`. Update its entry in `runtime.sha256` and stage both files before building. The regular image continues to use the full frontend.

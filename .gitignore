@@ -58,3 +58,4 @@
 /build/
 .git/
 *keychain*
+!/sources/build-retroarch-lite.sh

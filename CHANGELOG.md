@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Added an animated startup screen, a 1280 × 1024 game selector with cover transitions, clearer first-boot progress and a live input check under System.
+- Added controls and in-game shortcuts for all 158 presets. Press Start to continue or left orange to go back. Attract mode continues automatically.
+- Aligned the pedals for Extreme-G, XG2, Road Rash 64, South Park Rally on N64, Chocobo Racing and the original PlayStation Need for Speed. Both Atomiswave games use up for low and down for high. The red button also boosts in Faster Than Speed.
+- Reduced Flycast’s compiler memory use and eliminated 18 MiB of empty code buffers from the core file. Kept all 43 precompiled shaders.
+- Reduced drawing work in Full Throttle and Big Run, and sped up Nintendo 64 texture conversion.
 - Pole Position and Pole Position II can share optional explosion and tire screech WAVs in `GAMES/samples/polepos/`. The copier installs both files when available.
 
 ## 1.12
