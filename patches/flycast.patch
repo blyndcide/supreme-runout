@@ -47,10 +47,21 @@ index 58be015..f921464 100755
  
  /**
 diff --git a/core/deps/libchdr/src/libchdr_chd.c b/core/deps/libchdr/src/libchdr_chd.c
-index 913abaa..d1ba00d 100755
+index 913abaa..fd284c7 100755
 --- a/core/deps/libchdr/src/libchdr_chd.c
 +++ b/core/deps/libchdr/src/libchdr_chd.c
-@@ -2525,10 +2525,8 @@ static chd_error zlib_codec_init(void *codec, uint32_t hunkbytes)
+@@ -552,7 +552,9 @@ static void lzma_codec_free(void* codec)
+ 	lzma_codec_data* lzma_codec = (lzma_codec_data*) codec;
+ 
+ 	/* free memory */
+-	LzmaDec_Free(&lzma_codec->decoder, (ISzAlloc*)&lzma_codec->allocator);
++	/* The CD sector buffer can fail before LZMA assigns its callbacks. */
++	if (lzma_codec->allocator.Free != NULL)
++		LzmaDec_Free(&lzma_codec->decoder, (ISzAlloc*)&lzma_codec->allocator);
+ 	lzma_allocator_free(&lzma_codec->allocator);
+ }
+ 
+@@ -2525,10 +2527,8 @@ static chd_error zlib_codec_init(void *codec, uint32_t hunkbytes)
  	else
  		err = CHDERR_NONE;
  
