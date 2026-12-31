@@ -160,7 +160,7 @@ Keep the matching game remaps with both cores. Lever up selects low and down sel
 
 `GAMES` maps to FAT32 partition 1. `SYSTEM` maps to ext4 logical partition 5, mounted at `/mnt`. Preserve the empty `sdcard_update` marker and executable script. Create the `roms` mount point and writable save and state directories, including the separate Flycast Lite directories. The builder supplies the runtime. Users add their own firmware under `GAMES/bios/` (see README). Flycast Lite uses `SYSTEM/flycast-lite/system/dc/dc_boot.bin` if present and ReIOS otherwise.
 
-The pinned runtime uses PPSSPP v1.17.1, not the experimental PPSSPP patch above. PSP flash fonts are omitted. Review noncommercial restrictions (including FBNeo and MAME 2003) before publishing the repository.
+The pinned runtime uses PPSSPP v1.17.1. Keep the [matching VFPU math tables](https://github.com/hrydgard/ppsspp/tree/v1.17.1/assets/vfpu) in `runtime/system/PPSSPP/vfpu/`. The emulator loads these on demand for PSP vector math. The PPSSPP patch above is experimental. PSP flash fonts are omitted. Review noncommercial restrictions (including FBNeo and MAME 2003) before publishing the repository.
 
 The SD image belongs in GitHub Releases, not in this repository. Build it from a clean filesystem, not a used card. Confirm redistribution rights for cover art before publishing. Review component licenses and package required notices and corresponding source before distribution.
 

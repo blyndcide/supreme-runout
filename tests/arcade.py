@@ -1,6 +1,13 @@
 """Verify the cabinet presets, release binaries and their source distributions."""
 from pathlib import Path
+import re
 import tarfile
+
+psp = Path('runtime/cores/ppsspp_libretro.so').read_bytes()
+tables = set(re.findall(rb'vfpu/(vfpu_[a-z0-9_]+\.dat)', psp))
+shipped = {f.name.encode() for f in Path('runtime/system/PPSSPP/vfpu').glob('*.dat') if f.stat().st_size}
+assert tables and tables == shipped
+print('PASS PPSSPP math tables match the ARM core')
 
 config = Path('SYSTEM/config')
 fbneo = config / 'FinalBurn Neo'

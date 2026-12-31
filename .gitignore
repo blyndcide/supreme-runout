@@ -34,6 +34,7 @@
 !/runtime/flycast-lite/shader-pool/program-4[0-2].bin
 !/runtime/system/Mupen64plus/shaders/GLideN64.*.GLES.keys
 !/runtime/system/Mupen64plus/shaders/GLideN64.*.GLES.shaders
+!/runtime/system/PPSSPP/vfpu/vfpu_*.dat
 !/sources/SHA256SUMS
 !/build-flycast.sh
 !/GAMES/games.json
