@@ -87,6 +87,16 @@ with tempfile.TemporaryDirectory() as tmp:
         maple = read('hw/maple/maple_devs.h').decode()
         core = read('libretro/libretro.cpp').decode()
         inputs = read('hw/naomi/naomi_roms_input.h').decode()
+    for name in ('ftspeed', 'maxspeed'):
+        buttons = inputs.split('InputDescriptors '+name+'_inputs = {')[1].split('};')[0]
+        assert 'AWAVE_UP_KEY, "HIGH ' in buttons and 'AWAVE_DOWN_KEY, "LOW ' in buttons
+        preset = Path('GAMES/ControlRemaps/FlycastLite', name+'.rmp').read_text().splitlines()
+        assert 'input_player1_btn_up = "5"' in preset and 'input_player1_btn_down = "4"' in preset
+        assert 'input_player1_btn_b = "2"' in preset  # Left orange still inserts a coin.
+        if name == 'ftspeed':
+            assert 'AWAVE_BTN0_KEY, "BOOST"' in buttons and '/* JOYPAD_B      */ AWAVE_BTN0_KEY' in core
+            assert all(f'input_player1_btn_{key} = "0"' in preset for key in ('a','x'))
+    print('PASS Atomiswave low/high and both Faster Than Speed boost buttons')
     # Jambo uses P2's direction contacts for the P1 lever. Button 1 must
     # reach the throw contact or the game treats it as a pause toggle.
     jambo = inputs.split('InputDescriptors jambo_inputs = {')[1].split('};')[0]
