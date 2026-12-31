@@ -48,6 +48,9 @@ with tempfile.TemporaryDirectory() as tmp:
     assert result['South Park Rally (N64)'][1][6]=='Reverse'
     assert result['Road Rash 64'][1][5]=='Wheelie'
     assert result['Chocobo Racing'][1][7]=='Brake / confirm'
+    _, actions, hint = result['Road and Track Presents - The Need for Speed']
+    assert actions[6:8] == ['Downshift / reverse', 'Upshift / drive']
+    assert 'right orange' in hint
     assert all(1970<=item['year']<=2026 for item in doc['games'].values())
     print('PASS',len(result),'cabinet guides match the packaged controller presets')
 
