@@ -1,8 +1,28 @@
 diff --git a/src/common.c b/src/common.c
-index 795788b..76122f8 100644
+index 795788b..8ae7062 100644
 --- a/src/common.c
 +++ b/src/common.c
-@@ -1457,6 +1457,9 @@ static int open_rom_file(struct rom_load_data *romdata, const struct RomModule *
+@@ -858,7 +858,9 @@
+ 		linearraysize = (linearraysize + 15) & ~15;
+ 
+ 		/* allocate the bitmap data plus an array of line pointers */
+-		bitmap->line = use_auto ? auto_malloc(linearraysize + bitmapsize) : malloc(linearraysize + bitmapsize);
++		/* Large tile maps may stay inactive for the whole game. Give
++		   calloc the chance to leave untouched pages demand-zero. */
++		bitmap->line = use_auto ? auto_malloc(linearraysize + bitmapsize) : calloc(1, linearraysize + bitmapsize);
+ 		if (bitmap->line == NULL)
+ 		{
+ 			if (!use_auto) free(bitmap);
+@@ -867,7 +869,7 @@
+ 
+ 		/* clear ALL bitmap, including safety area, to avoid garbage on right */
+ 		bm = (unsigned char *)bitmap->line + linearraysize;
+-		memset(bm, 0, (height + 2 * BITMAP_SAFETY) * rowlen);
++		if (use_auto) memset(bm, 0, bitmapsize);
+ 
+ 		/* initialize the line pointers */
+ 		for (i = 0; i < height + 2 * BITMAP_SAFETY; i++)
+@@ -1457,6 +1459,9 @@
  			romdata->file = mame_fopen_rom(drv->name, ROM_GETNAME(romp), ROM_GETHASHDATA(romp));
    }
  
@@ -12,7 +32,7 @@ index 795788b..76122f8 100644
  	/* return the result */
  	return (romdata->file != NULL);
  }
-@@ -1915,6 +1918,45 @@ static int process_disk_entries(struct rom_load_data *romdata, const struct RomM
+@@ -1915,6 +1920,45 @@
  }
  
  
@@ -58,7 +78,7 @@ index 795788b..76122f8 100644
  /*-------------------------------------------------
  	rom_load - new, more flexible ROM
  	loading system
-@@ -1988,7 +2030,10 @@ int rom_load(const struct RomModule *romp)
+@@ -1988,7 +2032,10 @@
  		/* now process the entries in the region */
  		if (ROMREGION_ISROMDATA(region))
  		{
@@ -70,6 +90,150 @@ index 795788b..76122f8 100644
  				return 1;
  		}
  		else if (ROMREGION_ISDISKDATA(region))
+diff --git a/src/cpu/m68000/m68kmame.c b/src/cpu/m68000/m68kmame.c
+index 448fcd7..8a996ca 100644
+--- a/src/cpu/m68000/m68kmame.c
++++ b/src/cpu/m68000/m68kmame.c
+@@ -14,18 +14,6 @@
+  * 24-bit address, 16-bit data memory interface
+  ****************************************************************************/
+ 
+-static uint32_t readlong_a24_d16(uint32_t address)
+-{
+-	uint32_t result = cpu_readmem24bew_word(address) << 16;
+-	return result | cpu_readmem24bew_word(address + 2);
+-}
+-
+-static void writelong_a24_d16(uint32_t address, uint32_t data)
+-{
+-	cpu_writemem24bew_word(address, data >> 16);
+-	cpu_writemem24bew_word(address + 2, data);
+-}
+-
+ static void changepc_a24_d16(uint32_t pc)
+ {
+ 	change_pc24bew(pc);
+@@ -37,10 +25,10 @@
+ 	0,
+ 	cpu_readmem24bew,
+ 	cpu_readmem24bew_word,
+-	readlong_a24_d16,
++	cpu_readmem24bew_long,
+ 	cpu_writemem24bew,
+ 	cpu_writemem24bew_word,
+-	writelong_a24_d16,
++	cpu_writemem24bew_long,
+ 	changepc_a24_d16
+ };
+ 
+diff --git a/src/drawgfx.c b/src/drawgfx.c
+index 3a8e4fe..c09e692 100644
+--- a/src/drawgfx.c
++++ b/src/drawgfx.c
+@@ -205,6 +205,64 @@
+ }
+ 
+ 
++/* These four drivers draw the 16-pixel sprite strips through drawgfx
++   and drawgfxzoom, both of which support two pens per byte. Keep tiles
++   and other drivers on their existing format. */
++static int taito_packed_sprites(const struct GfxLayout *gl)
++{
++	int i;
++	const char *name;
++	if (gl->width != 16 || (gl->height != 8 && gl->height != 16) ||
++		gl->planes != 4 || gl->charincrement != 64 * gl->height)
++		return 0;
++	for (i = 0; i < 4; i++)
++		if (gl->planeoffset[i] != 8 * i) return 0;
++	for (i = 0; i < 16; i++)
++		if (gl->xoffset[i] != (i < 8 ? i + 32 : i - 8)) return 0;
++	for (i = 0; i < gl->height; i++)
++		if (gl->yoffset[i] != i * 64) return 0;
++
++	if (!Machine || !Machine->gamedrv) return 0;
++	name = Machine->gamedrv->name;
++	return !strcmp(name, "superchs") || !strcmp(name, "dblaxle") ||
++		!strcmp(name, "chasehq") || !strcmp(name, "contcirc");
++}
++
++static void decode_taito_sprites(struct GfxElement *gfx, const uint8_t *src)
++{
++	uint32_t spread[256];
++	uint8_t *dst = gfx->gfxdata;
++	int i, bit, tile, y, half;
++
++	/* One plane byte contributes one bit to each of eight pens.
++	   Bit seven supplies the low nibble of the first output byte. */
++	for (i = 0; i < 256; i++)
++	{
++		uint32_t bits = 0;
++		for (bit = 0; bit < 8; bit++)
++			bits = (bits << 4) | ((i >> bit) & 1);
++		spread[i] = bits;
++	}
++
++	for (tile = 0; tile < gfx->total_elements; tile++)
++	{
++		uint32_t usage = 0;
++		for (y = 0; y < gfx->height; y++, src += 8)
++			for (half = 0; half < 2; half++)
++			{
++				const uint8_t *p = src + (half ? 0 : 4);
++				uint32_t pens = (spread[p[0]] << 3) | (spread[p[1]] << 2) |
++					(spread[p[2]] << 1) | spread[p[3]];
++				for (i = 0; i < 4; i++, pens >>= 8)
++				{
++					*dst++ = pens;
++					usage |= (1u << (pens & 15)) | (1u << ((pens >> 4) & 15));
++				}
++			}
++		if (gfx->pen_usage) gfx->pen_usage[tile] = usage;
++	}
++}
++
+ struct GfxElement *decodegfx(const uint8_t *src,const struct GfxLayout *gl)
+ {
+ 	int c;
+@@ -241,8 +299,8 @@
+ 	}
+ 	else
+ 	{
+-		if (0 && gl->planes <= 4 && !(gfx->width & 1))
+-/*		if (gl->planes <= 4 && !(gfx->width & 1))*/
++		int packed = taito_packed_sprites(gl);
++		if (packed)
+ 		{
+ 			gfx->flags |= GFX_PACKED;
+ 			gfx->line_modulo = gfx->width/2;
+@@ -258,8 +316,11 @@
+ 			return 0;
+ 		}
+ 
+-		for (c = 0;c < gfx->total_elements;c++)
+-			decodechar(gfx,c,src,gl);
++		if (packed)
++			decode_taito_sprites(gfx, src);
++		else
++			for (c = 0;c < gfx->total_elements;c++)
++				decodechar(gfx,c,src,gl);
+ 	}
+ 
+ 	return gfx;
+@@ -1360,6 +1421,13 @@
+ 		return;
+ 	}
+ 
++	/* Many scaled Taito sprite chunks contain only the transparent
++	   pen. Exclude raw graphics, which can be modified after decode. */
++	if (transparency == TRANSPARENCY_PEN && !transparent_color && gfx &&
++		gfx->flags == GFX_PACKED && gfx->pen_usage && code < gfx->total_elements &&
++		gfx->pen_usage[code] == 1)
++		return;
++
+ 	if (transparency != TRANSPARENCY_PEN && transparency != TRANSPARENCY_PEN_RAW
+ 			&& transparency != TRANSPARENCY_PENS && transparency != TRANSPARENCY_COLOR
+ 			&& transparency != TRANSPARENCY_PEN_TABLE && transparency != TRANSPARENCY_PEN_TABLE_RAW
 diff --git a/src/drivers/polepos.c b/src/drivers/polepos.c
 index b1efe9a..ffb582c 100644
 --- a/src/drivers/polepos.c
@@ -92,6 +256,95 @@ index b1efe9a..ffb582c 100644
  	PORT_BIT( 0x04, IP_ACTIVE_LOW, IPT_UNUSED )
  	PORT_DIPNAME( 0x08, 0x08, "Display Shift" )
  	PORT_DIPSETTING(	0x00, DEF_STR( Off ) )
+diff --git a/src/drivers/taito_z.c b/src/drivers/taito_z.c
+index 66fe174..882b706 100644
+--- a/src/drivers/taito_z.c
++++ b/src/drivers/taito_z.c
+@@ -4115,8 +4115,84 @@
+ ROM_END
+ 
+ 
++#if !defined(MAME_DEBUG) && !defined(A68K0) && !HAS_CYCLONE
++/* These 68000 loops only touch ordinary RAM. Other CPUs and timers run
++   between scheduler slices. Consume whole pairs in the current slice,
++   leaving at least one cycle so Musashi executes the final instruction,
++   its flags, prefetch and any overrun normally. */
++static uint16_t *dblaxle_wait_a;
++static uint16_t *chasehq_wait_b;
++
++static void dblaxle_advance_counter(uint16_t *words, int pair_cycles)
++{
++	int remaining = activecpu_get_icount();
++	if (remaining > pair_cycles)
++	{
++		int pairs = (remaining - 1) / pair_cycles;
++		uint32_t count = ((uint32_t)words[0] << 16) | words[1];
++		count += pairs;
++		words[0] = count >> 16;
++		words[1] = count;
++		activecpu_adjust_icount(-pairs * pair_cycles);
++	}
++}
++
++static READ16_HANDLER( dblaxle_wait_a_r )
++{
++	/* ADDQ.L #1,(-0x1ffc,A5) / BRA.S back */
++	if (!mem_mask && cpu_getexecutingcpu() == 0 && activecpu_get_previouspc() == 0x520 &&
++		activecpu_get_reg(M68K_PC) == 0x524 && activecpu_get_reg(M68K_A5) == 0x202000 &&
++		activecpu_get_reg(M68K_PREF_ADDR) == 0x520 &&
++		activecpu_get_reg(M68K_PREF_DATA) == 0x52ade004 &&
++		cpu_readop16(0x520) == 0x52ad && cpu_readop16(0x522) == 0xe004 &&
++		cpu_readop16(0x524) == 0x60fa)
++		dblaxle_advance_counter(dblaxle_wait_a, 24 + 10);
++	return dblaxle_wait_a[0];
++}
++
++static READ16_HANDLER( dblaxle_wait_b_r )
++{
++	/* ADDQ.L #1,$11002c / BRA.S back */
++	uint16_t *words = taitoz_sharedram + 0x2c / 2;
++	if (!mem_mask && cpu_getexecutingcpu() == 2 && activecpu_get_previouspc() == 0x444 &&
++		activecpu_get_reg(M68K_PC) == 0x44a && activecpu_get_reg(M68K_PREF_ADDR) == 0x448 &&
++		activecpu_get_reg(M68K_PREF_DATA) == 0x002c60f8 &&
++		cpu_readop16(0x444) == 0x52b9 && cpu_readop16(0x446) == 0x0011 &&
++		cpu_readop16(0x448) == 0x002c && cpu_readop16(0x44a) == 0x60f8)
++		dblaxle_advance_counter(words, 28 + 10);
++	return words[0];
++}
++
++static READ16_HANDLER( chasehq_wait_b_r )
++{
++	/* TST.W $100804 / BEQ.S back, only while the word is zero. */
++	uint16_t value = chasehq_wait_b[0];
++	if (!value && !mem_mask && cpu_getexecutingcpu() == 2 && activecpu_get_previouspc() == 0x4d8 &&
++		activecpu_get_reg(M68K_PC) == 0x4de && activecpu_get_reg(M68K_PREF_ADDR) == 0x4dc &&
++		activecpu_get_reg(M68K_PREF_DATA) == 0x080467f8 &&
++		cpu_readop16(0x4d8) == 0x4a79 && cpu_readop16(0x4da) == 0x0010 &&
++		cpu_readop16(0x4dc) == 0x0804 && cpu_readop16(0x4de) == 0x67f8)
++	{
++		const int pair_cycles = 16 + 10;
++		int remaining = activecpu_get_icount();
++		if (remaining > pair_cycles)
++			activecpu_adjust_icount(-((remaining - 1) / pair_cycles) * pair_cycles);
++	}
++	return value;
++}
++#endif
++
+ static DRIVER_INIT( taitoz )
+ {
++#if !defined(MAME_DEBUG) && !defined(A68K0) && !HAS_CYCLONE
++	if (!strcmp(Machine->gamedrv->name, "dblaxle"))
++	{
++		dblaxle_wait_a = install_mem_read16_handler(0, 0x200004, 0x200005, dblaxle_wait_a_r);
++		install_mem_read16_handler(2, 0x11002c, 0x11002d, dblaxle_wait_b_r);
++	}
++	else if (!strcmp(Machine->gamedrv->name, "chasehq"))
++		chasehq_wait_b = install_mem_read16_handler(2, 0x100804, 0x100805, chasehq_wait_b_r);
++#endif
+ //	taitosnd_setz80_soundcpu( 2 );
+ 
+ 	cpua_ctrl = 0xff;
 diff --git a/src/drivers/wgp.c b/src/drivers/wgp.c
 index 7f66e7f..1af700b 100644
 --- a/src/drivers/wgp.c
@@ -171,6 +424,58 @@ index a56ab61..91a7110 100644
  }
  
  READ_HANDLER( input_port_0_r ) { return readinputport(0); }
+diff --git a/src/mame-memory.c b/src/mame-memory.c
+index 5f5ca48..d216a5d 100644
+--- a/src/mame-memory.c
++++ b/src/mame-memory.c
+@@ -2455,6 +2455,47 @@
+ GENERATE_MEM_HANDLERS_16BIT_BE(24)
+ GENERATE_MEM_HANDLERS_16BIT_BE(32)
+ 
++/* The 68000 reads and writes a long as two big-endian words. Reuse
++   the first lookup only when both words map directly into one bank
++   on one page. Keep the original ordered calls for device handlers,
++   subtables, address wrap and accesses crossing a page boundary. */
++static INLINE uint16_t *direct_word_pair(uint32_t address, const uint8_t *lookup,
++	const struct handler_data *handlers)
++{
++#ifndef MAME_DEBUG
++	uint32_t a = address & mem_amask & ~1u;
++	uint32_t b = (address + 2) & mem_amask & ~1u;
++	uint32_t page = LEVEL1_INDEX(a, 24, 1);
++	uint8_t entry = lookup[page];
++	if (entry <= STATIC_RAM && b == a + 2 && page == LEVEL1_INDEX(b, 24, 1))
++		return (uint16_t *)(void *)&cpu_bankbase[entry][a - handlers[entry].offset];
++#endif
++	return NULL;
++}
++
++uint32_t cpu_readmem24bew_long(uint32_t address)
++{
++	uint16_t *words = direct_word_pair(address, readmem_lookup, rmemhandler16);
++	uint32_t high;
++	if (words)
++		return ((uint32_t)words[0] << 16) | words[1];
++	high = cpu_readmem24bew_word(address);
++	return (high << 16) | cpu_readmem24bew_word(address + 2);
++}
++
++void cpu_writemem24bew_long(uint32_t address, uint32_t data)
++{
++	uint16_t *words = direct_word_pair(address, writemem_lookup, wmemhandler16);
++	if (words)
++	{
++		words[0] = data >> 16;
++		words[1] = data;
++		return;
++	}
++	cpu_writemem24bew_word(address, data >> 16);
++	cpu_writemem24bew_word(address + 2, data);
++}
++
+ GENERATE_MEM_HANDLERS_16BIT_LE(16)
+ GENERATE_MEM_HANDLERS_16BIT_LE(17)
+ GENERATE_MEM_HANDLERS_16BIT_LE(24)
 diff --git a/src/mame2003/mame2003.c b/src/mame2003/mame2003.c
 index c1d73ca..3dc5d72 100644
 --- a/src/mame2003/mame2003.c
@@ -325,14 +630,156 @@ index d709c0d..20c8cd3 100644
  /*auto frame skip options */
  	if(options.frameskip >0 && options.frameskip >= 12)
  	{
+diff --git a/src/memory.h b/src/memory.h
+index 78b1ad1..d668973 100644
+--- a/src/memory.h
++++ b/src/memory.h
+@@ -726,6 +726,8 @@
+ DECLARE_MEM_HANDLERS_16BIT_BE(18)
+ DECLARE_MEM_HANDLERS_16BIT_BE(24)
+ DECLARE_MEM_HANDLERS_16BIT_BE(32)
++uint32_t cpu_readmem24bew_long(uint32_t address);
++void cpu_writemem24bew_long(uint32_t address, uint32_t data);
+ #define change_pc16bew(pc)		change_pc_generic(pc, 16, 1, cpu_setopbase16bew)
+ #define change_pc18bew(pc)      change_pc_generic(pc, 18, 1, cpu_setopbase18bew)
+ #define change_pc24bew(pc)		change_pc_generic(pc, 24, 1, cpu_setopbase24bew)
+diff --git a/src/sound/filter.c b/src/sound/filter.c
+index 8a0fa0a..f2f6152 100644
+--- a/src/sound/filter.c
++++ b/src/sound/filter.c
+@@ -41,26 +41,21 @@
+ 	unsigned order = f->order;
+ 	unsigned midorder = f->order / 2;
+ 	filter_real y = 0;
+-	unsigned i,j,k;
++	unsigned i, j, k, first;
+ 
+-	/* i == [0] */
+-	/* j == [-2*midorder] */
++	/* In a symmetric odd-length FIR, exactly one side of the
++	   sample pair reaches the ring boundary. Split there so both
++	   loops walk contiguous spans, in the original summation order. */
+ 	i = s->prev_mac;
+ 	j = i + 1;
+-	if (j == order)
+-		j = 0;
++	first = i < midorder ? j : order - j;
++	for (k = 0; k < first; k++)
++		y += f->xcoeffs[midorder-k] * (s->xprev[i-k] + s->xprev[j+k]);
+ 
+-	/* x */
+-	for(k=0;k<midorder;++k) {
++	i = i < midorder ? order - 1 : i - first;
++	j = j + first == order ? 0 : j + first;
++	for (; k < midorder; k++, i--, j++)
+ 		y += f->xcoeffs[midorder-k] * (s->xprev[i] + s->xprev[j]);
+-		++j;
+-		if (j == order)
+-			j = 0;
+-		if (i == 0)
+-			i = order - 1;
+-		else
+-			--i;
+-	}
+ 	y += f->xcoeffs[0] * s->xprev[i];
+ 
+ #ifdef FILTER_USE_INT
 diff --git a/src/vidhrdw/taitoic.c b/src/vidhrdw/taitoic.c
-index e58ed4b..69d1fb8 100644
+index e58ed4b..8080c92 100644
 --- a/src/vidhrdw/taitoic.c
 +++ b/src/vidhrdw/taitoic.c
-@@ -3987,6 +3987,14 @@ Historical Issues
+@@ -548,6 +548,9 @@
+ #include "driver.h"
+ #include "state.h"
+ #include "taitoic.h"
++#ifdef __ARM_NEON
++#include <arm_neon.h>
++#endif
+ 
+ #define TOPSPEED_ROAD_COLORS
+ 
+@@ -3987,6 +3990,92 @@
  
  **********************************************************************/
  
++/* The visible interval can wrap once on a 512- or 1024-pixel map.
++   With no horizontal zoom, bulk copy opaque pixels and skip runs of
++   eight transparent pixels without reading the colour plane. */
++void taito_draw_row_320(uint16_t *out, uint8_t *pri, uint8_t priority,
++	const uint16_t *src, const uint8_t *mask, uint32_t u, uint32_t step,
++	uint32_t width_mask, uint16_t bank)
++{
++	int x = 0;
++	if (!mask)
++		memset(pri, priority, 320);
++
++	if (step == 0x10000)
++	{
++		int start = (u >> 16) & width_mask;
++		while (x < 320)
++		{
++			int n = width_mask + 1 - start;
++			int i;
++			if (n > 320 - x) n = 320 - x;
++			if (!mask)
++			{
++				if (!bank)
++					memcpy(out + x, src + start, n * sizeof(*out));
++				else
++					for (i = 0; i < n; i++)
++						out[x+i] = src[start+i] + bank;
++			}
++			else
++			{
++				for (i = 0; i < n; i += 8)
++				{
++					int j, end = i + 8;
++					if (end <= n)
++					{
++						uint32_t a, b;
++						memcpy(&a, mask + start + i, 4);
++						memcpy(&b, mask + start + i + 4, 4);
++						if (!(a | b)) continue;
++					}
++					else end = n;
++					for (j = i; j < end; j++)
++					{
++						uint16_t pixel = src[start+j] + bank;
++						if (mask[start+j] && pixel < 0x7fff)
++						{
++							out[x+j] = pixel;
++							pri[x+j] = priority;
++						}
++					}
++				}
++			}
++			x += n;
++			start = 0;
++		}
++	}
++	else if (!mask)
++	{
++		for (; x < 320; x++, u += step)
++			out[x] = src[(u >> 16) & width_mask] + bank;
++	}
++	else
++	{
++		for (; x < 320; x++, u += step)
++		{
++			int pos = (u >> 16) & width_mask;
++			if (mask[pos])
++			{
++				uint16_t pixel = src[pos] + bank;
++				if (pixel < 0x7fff)
++				{
++					out[x] = pixel;
++					pri[x] = priority;
++				}
++			}
++		}
++	}
++}
++
 +/* Both games use the visible 320 pixels of each 512-pixel row. */
 +static int runout_direct_rows(const struct rectangle *cliprect, int rot)
 +{
@@ -344,7 +791,7 @@ index e58ed4b..69d1fb8 100644
  static void TC0480SCP_bg01_draw(struct mame_bitmap *bitmap,const struct rectangle *cliprect,int layer,int flags,uint32_t priority)
  {
  	/* X-axis zoom offers expansion only: 0 = no zoom, 0xff = max
-@@ -4017,6 +4025,7 @@ static void TC0480SCP_bg01_draw(struct mame_bitmap *bitmap,const struct rectangl
+@@ -4017,6 +4106,7 @@
  		int machine_flip = 0;	/* for  ROT 180 ? */
  
  		uint16_t screen_width = 512; //cliprect->max_x - cliprect->min_x + 1;
@@ -352,36 +799,24 @@ index e58ed4b..69d1fb8 100644
  		uint16_t min_y = cliprect->min_y;
  		uint16_t max_y = cliprect->max_y;
  
-@@ -4079,30 +4088,54 @@ static void TC0480SCP_bg01_draw(struct mame_bitmap *bitmap,const struct rectangl
+@@ -4079,30 +4169,41 @@
  
  			x_step = zoomx;
  
 -			if (flags & TILEMAP_IGNORE_TRANSPARENCY)
-+			/* Sample only the visible pixels.
-+			   Merge sampling, transparency and priority writes without a scratch copy. */
-+			if (direct_row)
- 			{
+-			{
 -				for (i=0; i<screen_width; i++)
 -				{
 -					*dst16++ = src16[(x_index >> 16) &width_mask];
 -					x_index += x_step;
 -				}
-+			    uint16_t *out = (uint16_t *)bitmap->line[y];
-+			    uint8_t *pri = (uint8_t *)priority_bitmap->line[y];
-+			    uint32_t u = (uint32_t)x_index;
-+			    if (flags & TILEMAP_IGNORE_TRANSPARENCY) {
-+			        for (i=0; i<=cliprect->max_x; i++, u+=(uint32_t)x_step)
-+			            out[i] = src16[(u >> 16) & width_mask];
-+			        memset(pri,priority,cliprect->max_x+1);
-+			    } else {
-+			        for (i=0; i<=cliprect->max_x; i++, u+=(uint32_t)x_step) {
-+			            int pos = (u >> 16) & width_mask;
-+			            if (tsrc[pos] && src16[pos] < 0x7fff) {
-+			                out[i] = src16[pos];
-+			                pri[i] = priority;
-+			            }
-+			        }
-+			    }
++			/* Sample only the visible pixels.
++			   Merge sampling, transparency and priority writes without a scratch copy. */
++			if (direct_row)
++			{
++				taito_draw_row_320((uint16_t *)bitmap->line[y], (uint8_t *)priority_bitmap->line[y],
++					priority, src16, (flags & TILEMAP_IGNORE_TRANSPARENCY) ? NULL : tsrc,
++					x_index, x_step, width_mask, 0);
  			}
  			else
  			{
@@ -423,7 +858,7 @@ index e58ed4b..69d1fb8 100644
  
  			y_index += zoomy;
  			if (!machine_flip) y++; else y--;
-@@ -4169,6 +4202,7 @@ static void TC0480SCP_bg23_draw(struct mame_bitmap *bitmap,const struct rectangl
+@@ -4169,6 +4270,7 @@
  	int machine_flip = 0;	/* for  ROT 180 ? */
  
  	uint16_t screen_width = 512; //cliprect->max_x - cliprect->min_x + 1;
@@ -431,36 +866,24 @@ index e58ed4b..69d1fb8 100644
  	uint16_t min_y = cliprect->min_y;
  	uint16_t max_y = cliprect->max_y;
  
-@@ -4268,30 +4302,54 @@ static void TC0480SCP_bg23_draw(struct mame_bitmap *bitmap,const struct rectangl
+@@ -4268,30 +4370,41 @@
  		tsrc  = (uint8_t *)transbitmap->line[src_y_index];
  		dst16 = scanline;
  
 -		if (flags & TILEMAP_IGNORE_TRANSPARENCY)
-+		/* Sample only the visible pixels.
-+		   Merge sampling, transparency and priority writes without a scratch copy. */
-+		if (direct_row)
- 		{
+-		{
 -			for (i=0; i<screen_width; i++)
 -			{
 -				*dst16++ = src16[(x_index >> 16) &width_mask];
 -				x_index += x_step;
 -			}
-+		    uint16_t *out = (uint16_t *)bitmap->line[y];
-+		    uint8_t *pri = (uint8_t *)priority_bitmap->line[y];
-+		    uint32_t u = (uint32_t)x_index;
-+		    if (flags & TILEMAP_IGNORE_TRANSPARENCY) {
-+		        for (i=0; i<=cliprect->max_x; i++, u+=(uint32_t)x_step)
-+		            out[i] = src16[(u >> 16) & width_mask];
-+		        memset(pri,priority,cliprect->max_x+1);
-+		    } else {
-+		        for (i=0; i<=cliprect->max_x; i++, u+=(uint32_t)x_step) {
-+		            int pos = (u >> 16) & width_mask;
-+		            if (tsrc[pos] && src16[pos] < 0x7fff) {
-+		                out[i] = src16[pos];
-+		                pri[i] = priority;
-+		            }
-+		        }
-+		    }
++		/* Sample only the visible pixels.
++		   Merge sampling, transparency and priority writes without a scratch copy. */
++		if (direct_row)
++		{
++			taito_draw_row_320((uint16_t *)bitmap->line[y], (uint8_t *)priority_bitmap->line[y],
++				priority, src16, (flags & TILEMAP_IGNORE_TRANSPARENCY) ? NULL : tsrc,
++				x_index, x_step, width_mask, 0);
  		}
  		else
  		{
@@ -502,3 +925,161 @@ index e58ed4b..69d1fb8 100644
  
  		y_index += zoomy;
  		if (!machine_flip) y++; else y--;
+@@ -4544,6 +4657,46 @@
+ 
+ ******************************************************************************/
+ 
++/* Merge the two already clipped road rows straight into the unrotated
++   image. A wins ties. 0x8000 is empty, while 0xf000 still participates
++   in the priority comparison before being discarded as transparent. */
++static void runout_road_row(uint16_t *out, uint8_t *pri, uint8_t priority,
++	const uint16_t *a, const uint16_t *b)
++{
++	int i;
++#ifdef __ARM_NEON
++	uint16x8_t empty = vdupq_n_u16(0x8000);
++	uint16x8_t depth = vdupq_n_u16(0x7000);
++	for (i = 0; i < 320; i += 8)
++	{
++		uint16x8_t src = vld1q_u16(a + i);
++		uint16x8_t visible;
++		if (b)
++		{
++			uint16x8_t top = vld1q_u16(b + i);
++			uint16x8_t use_b = vorrq_u16(vceqq_u16(src, empty),
++				vcgtq_u16(vandq_u16(top, depth), vandq_u16(src, depth)));
++			src = vbslq_u16(use_b, top, src);
++		}
++		visible = vcltq_u16(src, empty);
++		vst1q_u16(out + i, vbslq_u16(visible, vbicq_u16(src, depth), vld1q_u16(out + i)));
++		vst1_u8(pri + i, vbsl_u8(vmovn_u16(visible), vdup_n_u8(priority), vld1_u8(pri + i)));
++	}
++#else
++	for (i = 0; i < 320; i++)
++	{
++		uint16_t src = a[i];
++		if (b && (src == 0x8000 || (b[i] & 0x7000) > (src & 0x7000)))
++			src = b[i];
++		if (src < 0x8000)
++		{
++			out[i] = src & 0x0fff;
++			pri[i] = priority;
++		}
++	}
++#endif
++}
++
+ void TC0150ROD_draw(struct mame_bitmap *bitmap,const struct rectangle *cliprect,int y_offs,int palette_offs,int type,int road_trans,uint32_t priority)
+ {
+ #ifdef MAME_DEBUG
+@@ -4577,6 +4730,10 @@
+ 	int screen_width = max_x - min_x + 1;
+ 
+ 	int y = min_y;
++	const int direct = !rot && !min_x && screen_width == 320 &&
++		(!strcmp(Machine->gamedrv->name, "dblaxle") ||
++		 !strcmp(Machine->gamedrv->name, "chasehq") ||
++		 !strcmp(Machine->gamedrv->name, "contcirc"));
+ 
+ 	int twin_road = 0;
+ 
+@@ -4642,15 +4799,6 @@
+ 		roadram_index  = road_A_address + y * 4;	/* in case there is some switching mechanism (unlikely) */
+ 		roadram2_index = road_B_address + y * 4;
+ 
+-		roada = roada_line;
+-		roadb = roadb_line;
+-
+-		for (i=0;i<screen_width;i++)	/* Default transparency fill */
+-		{
+-			*roada++ = 0x8000;
+-			*roadb++ = 0x8000;
+-		}
+-
+ 		/* l-edge a, r-edge a, body a, l-edge b, r-edge-b, body b */
+ 		priorities[0] = 1;
+ 		priorities[1] = 1;
+@@ -4666,6 +4814,18 @@
+ 		roadb_clipl    = TC0150ROD_ram[roadram2_index+1];
+ 		roadb_bodyctrl = TC0150ROD_ram[roadram2_index+2];
+ 
++		draw_top_road_line = (roadb_clipl || roadb_clipr) && ((road_ctrl & 0x800) || type == 2);
++		if (!roada_clipl && !roada_clipr && !draw_top_road_line)
++		{
++			y++;
++			continue;
++		}
++		for (i = 0; i < screen_width; i++)
++			roada_line[i] = 0x8000;
++		if (!direct || draw_top_road_line)
++			for (i = 0; i < screen_width; i++)
++				roadb_line[i] = 0x8000;
++
+ 		/* Not very logical, but seems to work */
+ 		if (roada_bodyctrl & 0x2000)	priorities[2] += 2;
+ 		if (roadb_bodyctrl & 0x2000)	priorities[2] += 1;
+@@ -4899,14 +5059,7 @@
+ 		left_edge = road_center - (roadb_clipl &0x3ff);		/* start pixel for left edge */
+ 		right_edge = road_center + 1 + (roadb_clipr &0x3ff);	/* start pixel for right edge */
+ 
+-		if (((roadb_clipl) || (roadb_clipr)) && ((road_ctrl &0x800) || (type==2)))
+-		{
+-			draw_top_road_line = 1;
+-			line_needs_drawing = 1;
+-		}
+-		else	draw_top_road_line = 0;
+-
+-		/* Main road line is drawn from 'begin' to 'end'-1 */
++		if (draw_top_road_line) line_needs_drawing = 1;
+ 
+ 		begin = left_edge + 1;
+ 		if (begin < 0)
+@@ -5077,7 +5230,12 @@
+ 
+ 		/******** Combine the two lines according to pixel priorities ********/
+ 
+-		if (line_needs_drawing)
++		if (direct)
++		{
++			runout_road_row((uint16_t *)bitmap->line[y], (uint8_t *)priority_bitmap->line[y],
++				priority, roada_line, draw_top_road_line ? roadb_line : NULL);
++		}
++		else if (line_needs_drawing)
+ 		{
+ 
+ 			if (rot & ORIENTATION_FLIP_X)
+diff --git a/src/vidhrdw/taitoic.h b/src/vidhrdw/taitoic.h
+index 470a872..52834ac 100644
+--- a/src/vidhrdw/taitoic.h
++++ b/src/vidhrdw/taitoic.h
+@@ -157,6 +157,9 @@
+ WRITE32_HANDLER( TC0480SCP_ctrl_long_w );
+ 
+ void TC0480SCP_tilemap_update(void);
++void taito_draw_row_320(uint16_t *out, uint8_t *pri, uint8_t priority,
++	const uint16_t *src, const uint8_t *mask, uint32_t u, uint32_t step,
++	uint32_t width_mask, uint16_t bank);
+ void TC0480SCP_tilemap_draw(struct mame_bitmap *bitmap,const struct rectangle *cliprect,int layer,int flags,uint32_t priority);
+ 
+ /* Returns the priority order of the bg tilemaps set in the internal
+diff --git a/src/vidhrdw/wgp_vidhrdw.c b/src/vidhrdw/wgp_vidhrdw.c
+index 0429eef..4bc74a6 100644
+--- a/src/vidhrdw/wgp_vidhrdw.c
++++ b/src/vidhrdw/wgp_vidhrdw.c
+@@ -662,6 +662,16 @@
+ 		x_max = x_index + screen_width * x_step;
+ 		src16 = (uint16_t *)srcbitmap->line[src_y_index];
+ 		tsrc  = (uint8_t *)transbitmap->line[src_y_index];
++		if (!machine_flip && !rot && !cliprect->min_x && screen_width == 320)
++		{
++			taito_draw_row_320((uint16_t *)bitmap->line[y], (uint8_t *)priority_bitmap->line[y],
++				priority, src16, (flags & TILEMAP_IGNORE_TRANSPARENCY) ? NULL : tsrc,
++				x_index, x_step, width_mask, row_colbank);
++			y_index += zoomy;
++			y++;
++			continue;
++		}
++
+ 		dst16 = scanline;
+ 
+ 		if (flags & TILEMAP_IGNORE_TRANSPARENCY)

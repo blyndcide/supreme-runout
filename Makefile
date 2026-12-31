@@ -30,11 +30,13 @@ test: build/selector
 	python3 tests/copier.py
 	python3 tests/naomi.py
 	python3 tests/flycast.py
+	python3 tests/flycast_strips.py
 	python3 tests/jit.py
 	python3 tests/shaders.py
 	python3 tests/n64.py
 	python3 tests/texture_rows.py
 	python3 tests/arcade.py
+	python3 tests/mame2003_racing.py
 	python3 tests/fbneo_render.py
 	python3 tests/steering.py
 	python3 tests/notice.py
