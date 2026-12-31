@@ -109,6 +109,147 @@ index 7e5196e..beb868c 100644
  	// logarithmic curve for nicer steering - dink (June 05, 2020)
  
  	const UINT8 curve[] = {
+diff --git a/src/burn/drv/pst90s/d_cischeat.cpp b/src/burn/drv/pst90s/d_cischeat.cpp
+index 165292c..c393f76 100644
+--- a/src/burn/drv/pst90s/d_cischeat.cpp
++++ b/src/burn/drv/pst90s/d_cischeat.cpp
+@@ -2141,7 +2141,8 @@
+ {
+ 	UINT16 *p = (UINT16*)DrvPalRAM;
+ 
+-	for (INT32 i = 0; i < BurnDrvGetPaletteEntries(); i++)
++	const INT32 entries = BurnDrvGetPaletteEntries();
++	for (INT32 i = 0; i < entries; i++)
+ 	{
+ 		UINT8 r = ((BURN_ENDIAN_SWAP_INT16(p[i]) >> 11) & 0x1e) | ((BURN_ENDIAN_SWAP_INT16(p[i]) >> 3) & 1);
+ 		UINT8 g = ((BURN_ENDIAN_SWAP_INT16(p[i]) >>  7) & 0x1e) | ((BURN_ENDIAN_SWAP_INT16(p[i]) >> 2) & 1);
+@@ -2168,7 +2169,7 @@
+ 	int dh = (zoomy * height + 0x8000) / 0x10000;
+ 	int dw = (zoomx * width + 0x8000) / 0x10000;
+ 
+-	if (dw && dh)
++	if (dw > 0 && dh > 0 && sx < nScreenWidth && sy < nScreenHeight && sx + dw > 0 && sy + dh > 0)
+ 	{
+ 		int dx = (width * 0x10000) / dw;
+ 		int dy = (height * 0x10000) / dh;
+@@ -2187,31 +2188,33 @@
+ 			dy = -dy;
+ 		}
+ 
+-		for (INT32 y = sy; y < ey; y++)
++		// Clip the destination once. Keep the original fixed-point
++		// sampling phase even when the source runs backwards.
++		if (sx < 0) {
++			x_index_base -= sx * dx;
++			sx = 0;
++		}
++		if (sy < 0) {
++			y_index -= sy * dy;
++			sy = 0;
++		}
++		if (ex > nScreenWidth) ex = nScreenWidth;
++		if (ey > nScreenHeight) ey = nScreenHeight;
++
++		for (INT32 y = sy; y < ey; y++, y_index += dy)
+ 		{
+-			UINT8 *src = gfx_base + (y_index / 0x10000) * width;
++			const UINT8 *src = gfx_base + (y_index / 0x10000) * width;
+ 			UINT16 *dst = dest + y * nScreenWidth;
+-
+-			if (y >= 0 && y < nScreenHeight)
++			for (INT32 x = sx, x_index = x_index_base; x < ex; x++, x_index += dx)
+ 			{
+-				for (INT32 x = sx, x_index = x_index_base; x < ex; x++)
+-				{
+-					if (x >= 0 && x < nScreenWidth) {
+-						INT32 pxl = src[x_index>>16];
+-
+-						INT32 drawmode = shadow[pxl];
+-						if (drawmode == 2) {
+-							dst[x] |= 0x4000;
+-						} else if (drawmode == 1) {
+-							dst[x] = pxl + color;
+-						}
+-					}
+-
+-					x_index += dx;
++				const INT32 pxl = src[x_index >> 16];
++				const INT32 drawmode = shadow[pxl];
++				if (drawmode == 2) {
++					dst[x] |= 0x4000;
++				} else if (drawmode == 1) {
++					dst[x] = pxl + color;
+ 				}
+ 			}
+-
+-			y_index += dy;
+ 		}
+ 	}
+ }
+@@ -2235,18 +2238,17 @@
+ 	INT32 xscroll = scrollx[tmap] & ((width * 8)-1);
+ 	INT32 yscroll = (scrolly[tmap] + screen_adjust_y) & ((height * 8)-1);
+ 
+-	for (INT32 row = 0; row < height; row++)
++	// The maps are powers of two. Walk visible tiles in screen order,
++	// wrapping the source coordinates and clipping only the edge tiles.
++	for (INT32 iy = 0, sy = -(yscroll & 7); iy < height && sy < nScreenHeight; iy++, sy += 8)
+ 	{
+-		for (INT32 col = 0; col < width; col++)
++		const INT32 row = ((yscroll >> 3) + iy) & (height - 1);
++		const INT32 top = sy < 0 ? -sy : 0;
++		const INT32 bottom = sy + 8 > nScreenHeight ? nScreenHeight - sy : 8;
++		for (INT32 ix = 0, sx = -(xscroll & 7); ix < width && sx < nScreenWidth; ix++, sx += 8)
+ 		{
++			const INT32 col = ((xscroll >> 3) + ix) & (width - 1);
+ 			INT32 ofst, code;
+-			INT32 sx = (col * 8) - xscroll;
+-			INT32 sy = (row * 8) - yscroll;
+-
+-			if (sx < -7) sx += width * 8;
+-			if (sy < -7) sy += height * 8;
+-
+-			if (sx >= nScreenWidth || sy >= nScreenHeight) continue;
+ 
+ 			if (size) {
+ 				ofst = (col * 32) + (row / 32) * 1024 * columns + (row & 0x1f);
+@@ -2260,26 +2262,17 @@
+ 
+ 			INT32 color = ((BURN_ENDIAN_SWAP_INT16(vidram[ofst]) >> (16 - bits_per_color)) << gfx->depth) + gfx->color_offset;
+ 
+-			{
+-				UINT8 *gfxdata = gfx->gfxbase + code * 0x40;
+-				UINT16 *dest = pTransDraw + sy * nScreenWidth + sx;
+-				UINT8 *prio = pPrioDraw + sy * nScreenWidth + sx;
+-
+-				for (INT32 y = 0; y < 8; y++, sy++, sx-=8) {
+-					if (sy >= nScreenHeight) break;
+-
+-					for (INT32 x = 0; x < 8; x++, sx++, gfxdata++) {
+-						if (sx < 0 || sy < 0 || sx >= nScreenWidth) continue;
+-
+-						INT32 pxl = *gfxdata;
+-						if (pxl != trans_mask) {
+-							dest[x] = pxl + color;
+-							prio[x] = priority;
+-						}
++			const INT32 left = sx < 0 ? -sx : 0;
++			const INT32 right = sx + 8 > nScreenWidth ? nScreenWidth - sx : 8;
++			const UINT8 *tile = gfx->gfxbase + code * 0x40;
++			for (INT32 y = top; y < bottom; y++) {
++				const INT32 offset = (sy + y) * nScreenWidth + sx;
++				for (INT32 x = left; x < right; x++) {
++					const UINT8 pxl = tile[y * 8 + x];
++					if (pxl != trans_mask) {
++						pTransDraw[offset + x] = pxl + color;
++						pPrioDraw[offset + x] = priority;
+ 					}
+-
+-					dest += nScreenWidth;
+-					prio += nScreenWidth;
+ 				}
+ 			}
+ 		}
 diff --git a/src/burn/drv/sega/d_segas32.cpp b/src/burn/drv/sega/d_segas32.cpp
 index 8be6d1b..ca679df 100644
 --- a/src/burn/drv/sega/d_segas32.cpp
@@ -566,6 +707,459 @@ index 57feb6b..8183586 100644
  		YBoardSystem16BRenderSpriteLayer();
  	}
  	BurnTransferCopy(System16Palette);
+diff --git a/src/burn/drv/taito/d_taitomisc.cpp b/src/burn/drv/taito/d_taitomisc.cpp
+index 32c469b..a24c3fc 100644
+--- a/src/burn/drv/taito/d_taitomisc.cpp
++++ b/src/burn/drv/taito/d_taitomisc.cpp
+@@ -55,7 +55,6 @@
+ 
+ static INT32 banked_z80 = 0;
+ 
+-static UINT16 *pTopspeedTempDraw = NULL;
+ static UINT16 *DrvPriBmp	= NULL;
+ 
+ static INT32 nCyclesExtra[4];
+@@ -5137,8 +5136,6 @@
+ 	BurnShiftInitDefault();
+ 	bUseShifter = 1;
+ 
+-	pTopspeedTempDraw = (UINT16*)BurnMalloc(512 * 512 * sizeof(UINT16));
+-
+ 	// Reset the driver
+ 	TaitoResetFunction = TopspeedDoReset;
+ 	TaitoResetFunction();
+@@ -5261,8 +5258,6 @@
+ 
+ 	banked_z80 = 0;
+ 
+-	BurnFree(pTopspeedTempDraw);
+-
+ 	return TaitoExit();
+ }
+ 
+@@ -5745,11 +5740,11 @@
+ 
+ 	memset(DrvPriBmp, 0, 512*512);
+ 
+-	if (nBurnLayer & 1) PC080SNDrawFgLayerPrio(1, 1, TaitoChars, pTransDraw, DrvPriBmp, 1);
+-	if (nBurnLayer & 2) TopspeedDrawBgLayer(1, TaitoChars, pTopspeedTempDraw, (UINT16*)Taito68KRam1, DrvPriBmp, 4);
+-	if (nBurnLayer & 4) TopspeedDrawFgLayer(0, TaitoChars, pTopspeedTempDraw, (UINT16*)(Taito68KRam1 + 0x200), DrvPriBmp, 4);
++	if (nBurnLayer & 1) TopspeedDrawLayer(1, 1, TaitoChars, NULL, DrvPriBmp, 1);
++	if (nBurnLayer & 2) TopspeedDrawLayer(1, 0, TaitoChars, (UINT16*)Taito68KRam1, DrvPriBmp, 4);
++	if (nBurnLayer & 4) TopspeedDrawLayer(0, 1, TaitoChars, (UINT16*)(Taito68KRam1 + 0x200), DrvPriBmp, 4);
+ 	if (nSpriteEnable & 2) TopspeedDrawSprites(0);
+-	if (nBurnLayer & 8) PC080SNDrawBgLayerPrio(0, 0, TaitoChars, pTransDraw, DrvPriBmp, 8);
++	if (nBurnLayer & 8) TopspeedDrawLayer(0, 0, TaitoChars, NULL, DrvPriBmp, 8);
+ 	BurnTransferCopy(TaitoPalette);
+ 
+ 	BurnShiftRender();
+diff --git a/src/burn/drv/taito/pc080sn.cpp b/src/burn/drv/taito/pc080sn.cpp
+index 286d2eb..d5402f1 100644
+--- a/src/burn/drv/taito/pc080sn.cpp
++++ b/src/burn/drv/taito/pc080sn.cpp
+@@ -658,201 +658,6 @@
+ 
+ // Top Speed Custom support
+ 
+-#define PLOTPIXEL_MASK(x, mc, po) if (pTileData[x] != mc) {pPixel[x] = nPalette | pTileData[x] | po;}
+-#define PLOTPIXEL_MASK_FLIPX(x, a, mc, po) if (pTileData[a] != mc) {pPixel[x] = nPalette | pTileData[a] | po;}
+-
+-static void RenderTile_Mask(UINT16* pDestDraw, INT32 nTileNumber, INT32 StartX, INT32 StartY, INT32 nTilePalette, INT32 nColourDepth, INT32 nMaskColour, INT32 nPaletteOffset, UINT8 *pTile)
+-{
+-	UINT32 nPalette = nTilePalette << nColourDepth;
+-	pTileData = pTile + (nTileNumber << 6);
+-	
+-	UINT16* pPixel = pDestDraw + (StartY * 512) + StartX;
+-
+-	for (INT32 y = 0; y < 8; y++, pPixel += 512, pTileData += 8) {
+-		PLOTPIXEL_MASK( 0, nMaskColour, nPaletteOffset);
+-		PLOTPIXEL_MASK( 1, nMaskColour, nPaletteOffset);
+-		PLOTPIXEL_MASK( 2, nMaskColour, nPaletteOffset);
+-		PLOTPIXEL_MASK( 3, nMaskColour, nPaletteOffset);
+-		PLOTPIXEL_MASK( 4, nMaskColour, nPaletteOffset);
+-		PLOTPIXEL_MASK( 5, nMaskColour, nPaletteOffset);
+-		PLOTPIXEL_MASK( 6, nMaskColour, nPaletteOffset);
+-		PLOTPIXEL_MASK( 7, nMaskColour, nPaletteOffset);
+-	}
+-}
+-
+-static void RenderTile_Mask_FlipX(UINT16* pDestDraw, INT32 nTileNumber, INT32 StartX, INT32 StartY, INT32 nTilePalette, INT32 nColourDepth, INT32 nMaskColour, INT32 nPaletteOffset, UINT8 *pTile)
+-{
+-	UINT32 nPalette = nTilePalette << nColourDepth;
+-	pTileData = pTile + (nTileNumber << 6);
+-	
+-	UINT16* pPixel = pDestDraw + (StartY * 512) + StartX;
+-
+-	for (INT32 y = 0; y < 8; y++, pPixel += 512, pTileData += 8) {
+-		PLOTPIXEL_MASK_FLIPX( 7, 0, nMaskColour, nPaletteOffset);
+-		PLOTPIXEL_MASK_FLIPX( 6, 1, nMaskColour, nPaletteOffset);
+-		PLOTPIXEL_MASK_FLIPX( 5, 2, nMaskColour, nPaletteOffset);
+-		PLOTPIXEL_MASK_FLIPX( 4, 3, nMaskColour, nPaletteOffset);
+-		PLOTPIXEL_MASK_FLIPX( 3, 4, nMaskColour, nPaletteOffset);
+-		PLOTPIXEL_MASK_FLIPX( 2, 5, nMaskColour, nPaletteOffset);
+-		PLOTPIXEL_MASK_FLIPX( 1, 6, nMaskColour, nPaletteOffset);
+-		PLOTPIXEL_MASK_FLIPX( 0, 7, nMaskColour, nPaletteOffset);
+-	}
+-}
+-
+-static void RenderTile_Mask_FlipY(UINT16* pDestDraw, INT32 nTileNumber, INT32 StartX, INT32 StartY, INT32 nTilePalette, INT32 nColourDepth, INT32 nMaskColour, INT32 nPaletteOffset, UINT8 *pTile)
+-{
+-	UINT32 nPalette = nTilePalette << nColourDepth;
+-	pTileData = pTile + (nTileNumber << 6);
+-	
+-	UINT16* pPixel = pDestDraw + ((StartY + 7) * 512) + StartX;
+-
+-	for (INT32 y = 7; y >= 0; y--, pPixel -= 512, pTileData += 8) {
+-		PLOTPIXEL_MASK( 0, nMaskColour, nPaletteOffset);
+-		PLOTPIXEL_MASK( 1, nMaskColour, nPaletteOffset);
+-		PLOTPIXEL_MASK( 2, nMaskColour, nPaletteOffset);
+-		PLOTPIXEL_MASK( 3, nMaskColour, nPaletteOffset);
+-		PLOTPIXEL_MASK( 4, nMaskColour, nPaletteOffset);
+-		PLOTPIXEL_MASK( 5, nMaskColour, nPaletteOffset);
+-		PLOTPIXEL_MASK( 6, nMaskColour, nPaletteOffset);
+-		PLOTPIXEL_MASK( 7, nMaskColour, nPaletteOffset);
+-	}
+-}
+-
+-static void RenderTile_Mask_FlipXY(UINT16* pDestDraw, INT32 nTileNumber, INT32 StartX, INT32 StartY, INT32 nTilePalette, INT32 nColourDepth, INT32 nMaskColour, INT32 nPaletteOffset, UINT8 *pTile)
+-{
+-	UINT32 nPalette = nTilePalette << nColourDepth;
+-	pTileData = pTile + (nTileNumber << 6);
+-	
+-	UINT16* pPixel = pDestDraw + ((StartY + 7) * 512) + StartX;
+-
+-	for (INT32 y = 7; y >= 0; y--, pPixel -= 512, pTileData += 8) {
+-		PLOTPIXEL_MASK_FLIPX( 7, 0, nMaskColour, nPaletteOffset);
+-		PLOTPIXEL_MASK_FLIPX( 6, 1, nMaskColour, nPaletteOffset);
+-		PLOTPIXEL_MASK_FLIPX( 5, 2, nMaskColour, nPaletteOffset);
+-		PLOTPIXEL_MASK_FLIPX( 4, 3, nMaskColour, nPaletteOffset);
+-		PLOTPIXEL_MASK_FLIPX( 3, 4, nMaskColour, nPaletteOffset);
+-		PLOTPIXEL_MASK_FLIPX( 2, 5, nMaskColour, nPaletteOffset);
+-		PLOTPIXEL_MASK_FLIPX( 1, 6, nMaskColour, nPaletteOffset);
+-		PLOTPIXEL_MASK_FLIPX( 0, 7, nMaskColour, nPaletteOffset);
+-	}
+-}
+-
+-#undef PLOTPIXEL_MASK
+-#undef PLOTPIXEL_MASK_FLIPX
+-
+-void TopspeedPC080SNDrawBgLayer(INT32 Chip, UINT8 *pSrc, UINT16 *pDest)
+-{
+-	INT32 mx, my, Offset, Attr, Code, Colour, x, y, TileIndex = 0, Flip, xFlip, yFlip;
+-	
+-	UINT16 *VideoRam = (UINT16*)PC080SNRam[Chip] + 0x0000;
+-	
+-	for (my = 0; my < 64; my++) {
+-		for (mx = 0; mx < PC080SNCols[Chip]; mx++) {
+-			Offset = 2 * TileIndex;
+-			if (!PC080SNDblWidth[Chip]) {
+-				Attr = BURN_ENDIAN_SWAP_INT16(VideoRam[Offset + 0]);
+-				Code = BURN_ENDIAN_SWAP_INT16(VideoRam[Offset + 1]) & (PC080SNNumTiles[Chip] - 1);
+-			} else {
+-				Attr = BURN_ENDIAN_SWAP_INT16(VideoRam[TileIndex + 0x0000]);
+-				Code = BURN_ENDIAN_SWAP_INT16(VideoRam[TileIndex + 0x2000]) & 0x3fff;
+-			}
+-			Colour = Attr & 0x1ff;
+-			Flip = (Attr & 0xc000) >> 14;
+-			xFlip = (Flip >> 0) & 0x01;
+-			yFlip = (Flip >> 1) & 0x01;
+-			
+-			x = 8 * mx;
+-			y = 8 * my;
+-			
+-			if (xFlip) {
+-				if (yFlip) {
+-					RenderTile_Mask_FlipXY(pDest, Code, x , y, Colour, 4, 0, 0, pSrc);
+-				} else {
+-					RenderTile_Mask_FlipX(pDest, Code, x , y, Colour, 4, 0, 0, pSrc);
+-				}
+-			} else {
+-				if (yFlip) {
+-					RenderTile_Mask_FlipY(pDest, Code, x , y, Colour, 4, 0, 0, pSrc);
+-				} else {
+-					RenderTile_Mask(pDest, Code, x , y, Colour, 4, 0, 0, pSrc);
+-				}
+-			}
+-
+-			TileIndex++;
+-		}
+-	}
+-}
+-
+-void TopspeedPC080SNDrawFgLayer(INT32 Chip, UINT8 *pSrc, UINT16 *pDest)
+-{
+-	INT32 mx, my, Offset, Attr, Code, Colour, x, y, TileIndex = 0, Flip, xFlip, yFlip;
+-	
+-	UINT16 *VideoRam = (UINT16*)PC080SNRam[Chip] + 0x4000;
+-	
+-	for (my = 0; my < 64; my++) {
+-		for (mx = 0; mx < PC080SNCols[Chip]; mx++) {
+-			Offset = 2 * TileIndex;
+-			if (!PC080SNDblWidth[Chip]) {
+-				Attr = BURN_ENDIAN_SWAP_INT16(VideoRam[Offset + 0]);
+-				Code = BURN_ENDIAN_SWAP_INT16(VideoRam[Offset + 1]) & (PC080SNNumTiles[Chip] - 1);
+-			} else {
+-				Attr = BURN_ENDIAN_SWAP_INT16(VideoRam[TileIndex + 0x0000]);
+-				Code = BURN_ENDIAN_SWAP_INT16(VideoRam[TileIndex + 0x2000]) & 0x3fff;
+-			}
+-			Colour = Attr & 0x1ff;
+-			Flip = (Attr & 0xc000) >> 14;
+-			xFlip = (Flip >> 0) & 0x01;
+-			yFlip = (Flip >> 1) & 0x01;
+-			
+-			x = 8 * mx;
+-			y = 8 * my;
+-			
+-			if (xFlip) {
+-				if (yFlip) {
+-					RenderTile_Mask_FlipXY(pDest, Code, x , y, Colour, 4, 0, 0, pSrc);
+-				} else {
+-					RenderTile_Mask_FlipX(pDest, Code, x , y, Colour, 4, 0, 0, pSrc);
+-				}
+-			} else {
+-				if (yFlip) {
+-					RenderTile_Mask_FlipY(pDest, Code, x , y, Colour, 4, 0, 0, pSrc);
+-				} else {
+-					RenderTile_Mask(pDest, Code, x , y, Colour, 4, 0, 0, pSrc);
+-				}
+-			}
+-
+-			TileIndex++;
+-		}
+-	}
+-}
+-
+-static inline void DrawScanLine(INT32 y, const UINT16 *src, INT32 Transparent, UINT16 *PriBuf, UINT16 Prio)
+-{
+-	UINT16* pPixel;
+-	INT32 Length;
+-	
+-	pPixel = pTransDraw + (y * nScreenWidth);
+-	UINT16 *pPrio = PriBuf + (y * nScreenWidth);
+-	Length = nScreenWidth;
+-	
+-	if (Transparent) {
+-		while (Length--) {
+-			UINT16 sPixel = *src++;
+-			if (sPixel < 0x7fff) {
+-				*pPixel = sPixel;
+-				*pPrio = Prio;
+-			}
+-			pPixel++;
+-			pPrio++;
+-		}
+-	} else {
+-		while (Length--) {
+-			*pPixel++ = *src++;
+-			*pPrio++ = Prio;
+-		}
+-	}
+-}
+-
+ static UINT16 TopspeedGetRoadPixelColour(UINT16 Pixel, UINT16 Colour)
+ {
+ 	UINT16 RoadBodyColour, OffRoadColour, PixelType;
+@@ -900,128 +705,69 @@
+ 	return Pixel;
+ }
+ 
+-void TopspeedDrawBgLayer(INT32 Chip, UINT8 *pSrc, UINT16 *pDest, UINT16 *ColourCtrlRam, UINT16 *PriBuf, UINT16 Prio)
+-{
+-	memset(pDest, 0, 512 * 512 * sizeof(UINT16));
+-	TopspeedPC080SNDrawBgLayer(Chip, pSrc, pDest);
+-	
+-	UINT16 *BgScrollRam = NULL;
+-
+-	if (!PC080SNDblWidth[Chip]) BgScrollRam = (UINT16*)PC080SNRam[Chip] + 0x2000;
+-	
+-	UINT16 *Dst16, *Src16;
+-	UINT16 ScanLine[512];
+-
+-	UINT16 a, Colour;
+-	INT32 sx, xIndex;
+-	INT32 i, y, yIndex, ySrcIndex, RowIndex;
+-
+-	INT32 min_x = 0;
+-	INT32 max_x = nScreenWidth - 1;
+-	INT32 min_y = 0;
+-	INT32 max_y = nScreenHeight - 1;
+-	INT32 ScreenWidth = max_x - min_x + 1;
+-	INT32 WidthMask = 0x1ff;
+-
+-	sx = (BgScrollX[Chip] & 0x1ff) + 16 - PC080SNXOffset[Chip];
+-	yIndex = (BgScrollY[Chip] & 0x1ff) + min_y + PC080SNYOffset[Chip];
+-	
+-	y = min_y;
+-	
+-	do {
+-		ySrcIndex = yIndex & 0x1ff;
+-		RowIndex = (ySrcIndex - (BgScrollY[Chip] & 0x1ff)) & 0x1ff;
+-		Colour = BURN_ENDIAN_SWAP_INT16(ColourCtrlRam[(RowIndex + PC080SNYOffset[Chip] - 2) & 0xff]);
+-
+-		if (!PC080SNDblWidth[Chip]) {
+-			xIndex = sx - (BURN_ENDIAN_SWAP_INT16(BgScrollRam[RowIndex]) & 0x1ff);
+-		} else {
+-			xIndex = sx;
+-		}
+-		
+-		Src16 = pDest + (ySrcIndex * 512);
+-		Dst16 = ScanLine;
+-
+-		for (i = 0; i < ScreenWidth; i++) {
+-			if ((Src16[xIndex & WidthMask] & 0x0f) != 0) {
+-				a = Src16[xIndex & WidthMask];
+-				a = TopspeedGetRoadPixelColour(a, Colour);
+-
+-				*Dst16++ = a;
+-			} else {
+-				*Dst16++ = 0x8000;
++// Top Speed and Full Throttle use two 64 x 64 tile maps on each chip.
++// Resolve row scroll once per visible scanline and fetch only the tile
++// spans that reach the screen, including partial tiles at both edges.
++template<bool Road, bool Opaque>
++static void TopspeedDrawRows(INT32 chip, INT32 fg, const UINT8 *gfx,
++	const UINT16 *colourRam, UINT16 *priBuf, UINT16 priority)
++{
++	const UINT16 *map = (UINT16*)PC080SNRam[chip] + (fg ? 0x4000 : 0);
++	const UINT16 *scroll = map + 0x2000;
++	const INT32 xScroll = fg ? FgScrollX[chip] : BgScrollX[chip];
++	const INT32 yScroll = fg ? FgScrollY[chip] : BgScrollY[chip];
++	const INT32 tileMask = PC080SNNumTiles[chip] - 1;
++
++	for (INT32 y = 0; y < nScreenHeight; y++) {
++		const INT32 row = (y + PC080SNYOffset[chip]) & 0x1ff;
++		const INT32 sy = (row + yScroll) & 0x1ff;
++		const UINT16 *tiles = map + (sy >> 3) * 128;
++		INT32 sx = xScroll - BURN_ENDIAN_SWAP_INT16(scroll[row]) + 16;
++		sx += Road ? -PC080SNXOffset[chip] : PC080SNXOffset[chip];
++		UINT16 *dest = pTransDraw + y * nScreenWidth;
++		UINT16 *pri = priBuf + y * nScreenWidth;
++
++		// The road control changes only the pen offset within each
++		// 16-colour group. Addition keeps carries into the next group.
++		UINT16 roadPen[16];
++		if (Road) {
++			UINT16 colour = BURN_ENDIAN_SWAP_INT16(colourRam[(row + PC080SNYOffset[chip] - 2) & 0xff]);
++			for (INT32 i = 1; i < 16; i++) roadPen[i] = TopspeedGetRoadPixelColour(i, colour);
++		}
++
++		for (INT32 x = 0; x < nScreenWidth; ) {
++			const UINT16 *tile = tiles + ((sx & 0x1ff) >> 3) * 2;
++			const INT32 attr = BURN_ENDIAN_SWAP_INT16(tile[0]);
++			const INT32 code = BURN_ENDIAN_SWAP_INT16(tile[1]) & tileMask;
++			const INT32 palette = (attr & 0x1ff) << 4;
++			const INT32 flip = (attr & 0x4000) ? 7 : 0;
++			const INT32 line = (sy & 7) ^ ((attr & 0x8000) ? 7 : 0);
++			const UINT8 *pixels = gfx + code * 64 + line * 8;
++			const INT32 start = sx & 7;
++			INT32 count = 8 - start;
++			if (count > nScreenWidth - x) count = nScreenWidth - x;
++
++			for (INT32 i = 0; i < count; i++) {
++				const UINT8 pen = pixels[(start + i) ^ flip];
++				if (Opaque || pen) {
++					dest[x + i] = palette + (Road ? roadPen[pen] : pen);
++					pri[x + i] = priority;
++				}
+ 			}
+-			
+-			xIndex++;
++			x += count;
++			sx += count;
+ 		}
+-
+-		DrawScanLine(y, ScanLine, 1, PriBuf, Prio);
+-	
+-		yIndex++;
+-		y++;
+ 	}
+-	while (y <= max_y);
+ }
+ 
+-void TopspeedDrawFgLayer(INT32 Chip, UINT8 *pSrc, UINT16 *pDest, UINT16 *ColourCtrlRam, UINT16 *PriBuf, UINT16 Prio)
++void TopspeedDrawLayer(INT32 chip, INT32 fg, const UINT8 *gfx,
++	const UINT16 *colourRam, UINT16 *priBuf, UINT16 priority)
+ {
+-	memset(pDest, 0, 512 * 512 * sizeof(UINT16));
+-	TopspeedPC080SNDrawFgLayer(Chip, pSrc, pDest);
+-	
+-	UINT16 *FgScrollRam = NULL;
+-
+-	if (!PC080SNDblWidth[Chip]) FgScrollRam = (UINT16*)PC080SNRam[Chip] + 0x6000;
+-	
+-	UINT16 *Dst16, *Src16;
+-	UINT16 ScanLine[512];
+-
+-	UINT16 a, Colour;
+-	INT32 sx, xIndex;
+-	INT32 i, y, yIndex, ySrcIndex, RowIndex;
+-
+-	INT32 min_x = 0;
+-	INT32 max_x = nScreenWidth - 1;
+-	INT32 min_y = 0;
+-	INT32 max_y = nScreenHeight - 1;
+-	INT32 ScreenWidth = max_x - min_x + 1;
+-	INT32 WidthMask = 0x1ff;
+-
+-	sx = (FgScrollX[Chip] & 0x1ff) + 16 - PC080SNXOffset[Chip];
+-	yIndex = (FgScrollY[Chip] & 0x1ff) + min_y + PC080SNYOffset[Chip];
+-
+-	y = min_y;
+-	
+-	do {
+-		ySrcIndex = yIndex & 0x1ff;
+-		RowIndex = (ySrcIndex - (FgScrollY[Chip] & 0x1ff)) & 0x1ff;
+-		Colour = BURN_ENDIAN_SWAP_INT16(ColourCtrlRam[(RowIndex + PC080SNYOffset[Chip] - 2) & 0xff]);
+-
+-		if (!PC080SNDblWidth[Chip]) {
+-			xIndex = sx - (BURN_ENDIAN_SWAP_INT16(FgScrollRam[RowIndex]) & 0x1ff);
+-		} else {
+-			xIndex = sx;
+-		}
+-
+-		Src16 = pDest + (ySrcIndex * 512);
+-		Dst16 = ScanLine;
+-
+-		for (i = 0; i < ScreenWidth; i++) {
+-			if ((Src16[xIndex & WidthMask] & 0x0f) != 0) {
+-				a = Src16[xIndex & WidthMask];
+-				a = TopspeedGetRoadPixelColour(a, Colour);
+-
+-				*Dst16++ = a;
+-			} else {
+-				*Dst16++ = 0x8000;
+-			}
+-			
+-			xIndex++;
+-		}
+-
+-		DrawScanLine(y, ScanLine, 1, PriBuf, Prio);
+-	
+-		yIndex++;
+-		y++;
++	if (colourRam) {
++		TopspeedDrawRows<true, false>(chip, fg, gfx, colourRam, priBuf, priority);
++	} else if (fg) {
++		TopspeedDrawRows<false, true>(chip, fg, gfx, NULL, priBuf, priority);
++	} else {
++		TopspeedDrawRows<false, false>(chip, fg, gfx, NULL, priBuf, priority);
+ 	}
+-	while (y <= max_y);
+ }
+diff --git a/src/burn/drv/taito/taito_ic.h b/src/burn/drv/taito/taito_ic.h
+index 1ca99ed..69b1986 100644
+--- a/src/burn/drv/taito/taito_ic.h
++++ b/src/burn/drv/taito/taito_ic.h
+@@ -40,8 +40,7 @@
+ void PC080SNSetFgTransparentPen(INT32 Chip, INT32 Pen);
+ void PC080SNExit();
+ void PC080SNScan(INT32 nAction);
+-void TopspeedDrawBgLayer(INT32 Chip, UINT8 *pSrc, UINT16 *pDest, UINT16 *ColourCtrlRam, UINT16 *PriBuf, UINT16 Prio);
+-void TopspeedDrawFgLayer(INT32 Chip, UINT8 *pSrc, UINT16 *pDest, UINT16 *ColourCtrlRam, UINT16 *PriBuf, UINT16 Prio);
++void TopspeedDrawLayer(INT32 chip, INT32 fg, const UINT8 *gfx, const UINT16 *colourRam, UINT16 *priBuf, UINT16 priority);
+ 
+ // PC090OJ
+ extern UINT8 *PC090OJRam;
 diff --git a/src/burner/libretro/libretro.cpp b/src/burner/libretro/libretro.cpp
 index 7cbb28f..de4518f 100644
 --- a/src/burner/libretro/libretro.cpp
@@ -775,6 +1369,43 @@ index 1f632c6..29bfa57 100644
  
  					nJoy = AnalogDeadZone(nJoy, nDeadZone);
  
+diff --git a/src/cpu/m68k/m68kcpu.c b/src/cpu/m68k/m68kcpu.c
+index a82f71d..768f4d0 100644
+--- a/src/cpu/m68k/m68kcpu.c
++++ b/src/cpu/m68k/m68kcpu.c
+@@ -463,12 +463,11 @@
+ }
+ #endif	
+ 
+-static int dummy_insn_cb(int unused) { (void)unused; return 0; }
+-static int (*insn_cb)(int) = dummy_insn_cb;
++static int (*insn_cb)(int) = NULL;
+ 
+ // caveat: only works on singular 68k.  stops on: address error, cpu sleeps / timeslice hacking
+ void m68k_set_insn_cb(int (*cbf)(int)) {
+-	insn_cb = (!cbf) ? dummy_insn_cb : cbf;
++	insn_cb = cbf;
+ }
+ 
+ /* Interrupt acknowledge */
+@@ -838,7 +837,7 @@
+ 	m68ki_check_interrupts();
+ 
+ 
+-	insn_cb(insn_cycles - GET_CYCLES());
++	if (insn_cb) insn_cb(insn_cycles - GET_CYCLES());
+ 
+ 	/* Make sure we're not stopped */
+ 	if(!CPU_STOPPED)
+@@ -875,7 +874,7 @@
+ 			/* Trace m68k_exception, if necessary */
+ 			m68ki_exception_if_trace(); /* auto-disable (see m68kcpu.h) */
+ 
+-			insn_cb(insn_cycles - GET_CYCLES()); // dink
++			if (insn_cb) insn_cb(insn_cycles - GET_CYCLES()); // dink
+ 		} while(GET_CYCLES() > 0 && !m68ki_cpu.end_run);
+ 
+ 		/* set previous PC to current PC for the next entry into the loop */
 diff --git a/src/cpu/v60/op6.c b/src/cpu/v60/op6.c
 index 64d98ae..9de8aea 100644
 --- a/src/cpu/v60/op6.c
