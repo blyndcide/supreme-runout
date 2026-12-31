@@ -26,7 +26,7 @@ GAMES/
         └── mk64.z64
 ```
 
-The menu finds games automatically. The folder name is the display title. For optional cover art, use `cover.jpg`, `cover.jpeg` or `cover.png`.
+The menu finds games automatically. The folder name is the display title. For optional cover art, use `cover.jpg`, `cover.jpeg` or `cover.png`. A 1,000-pixel-wide image works well. Oversized or missing covers get a built-in illustration.
 
 ## How to play
 

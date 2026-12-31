@@ -94,7 +94,6 @@ files() {
     copy 'rr64.z64' 'n64/Ridge Racer 64'
 
     # PlayStation
-    copy 'Bomberman Fantasy Race (USA).chd' 'ps1/Bomberman Fantasy Race'
     copy 'Burning Road (USA).chd' 'ps1/Burning Road'
     copy 'CTR - Crash Team Racing (USA).chd' 'ps1/CTR - Crash Team Racing'
     copy 'Chocobo Racing (USA).chd' 'ps1/Chocobo Racing'

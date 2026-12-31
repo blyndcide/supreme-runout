@@ -3,9 +3,16 @@
 ## Unreleased
 
 - Added an animated startup screen, a 1280 × 1024 game selector with cover transitions, clearer first-boot progress and a live input check under System.
-- Added controls and in-game shortcuts for all 158 presets. Press Start to continue or left orange to go back. Attract mode continues automatically.
+- Added control guides and in-game shortcuts for 156 presets. Press Start to continue or left orange to go back. Attract mode continues automatically. Games you add can display the current RetroPad bindings.
+- Fixed wheel navigation across groups, stopped repeating on a single title and limited the memory used by custom covers.
+- Removed the original PlayStation Destruction Derby and Bomberman Fantasy Race presets because analog steering did not work in driving tests. Destruction Derby 64 and Destruction Derby Raw remain available.
+- Added left and right menu navigation in eight PlayStation games and Drive and Reverse buttons in Road & Track Presents The Need for Speed.
+- Restored analog pedals in Test Drive 6, TNN Motorsports HardCore TR, NASCAR 98 and Hot Wheels Turbo Racing on PlayStation.
 - Aligned the pedals for Extreme-G, XG2, Road Rash 64, South Park Rally on N64, Chocobo Racing and the original PlayStation Need for Speed. Both Atomiswave games use up for low and down for high. The red button also boosts in Faster Than Speed.
-- Reduced Flycast’s compiler memory use and eliminated 18 MiB of empty code buffers from the core file. Kept all 43 precompiled shaders.
+- Reduced Flycast’s compiler memory use and eliminated 18 MiB of empty code buffers from the core file. Kept all 43 precompiled shaders. Reduced graphics submissions and disc decoding work and fixed two failures when memory is low.
+- Reduced memory and CPU use in several MAME 2003 racers, including Double Axle and Super Chase. The volume listener now ignores devices that only send driving inputs.
+- Fixed black tracks in Polaris SnoCross and Top Gear Hyper-Bike, restored the red camera button in California Speed and included the matching PPSSPP vector math tables.
+- Added an optional [CHD conversion tool](BUILD.md#optional-chd-conversion) that verifies each replacement before overwriting the old file.
 - Reduced drawing work in Full Throttle and Big Run, and sped up Nintendo 64 texture conversion.
 - Pole Position and Pole Position II can share optional explosion and tire screech WAVs in `GAMES/samples/polepos/`. The copier installs both files when available.
 

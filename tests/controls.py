@@ -67,6 +67,7 @@ with tempfile.TemporaryDirectory() as tmp:
     assert result['Wipeout XL'][1][5:7] == ['Discard weapon', 'Change view / back']
     assert 'Destruction Derby' not in result and 'Destruction Derby Raw' in result
     assert 'Destruction Derby 64' in result
+    assert 'Bomberman Fantasy Race' not in result
     assert sum(v[1][0] == 'Steer / browse menus' for v in result.values()) == 8
     assert 'fully' in result['Felony 11-79'][2] and 'fully' in hint
     assert all(1970<=item['year']<=2026 for item in doc['games'].values())
