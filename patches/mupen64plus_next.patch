@@ -480,3 +480,106 @@ index 8acef67..6425e3f 100644
  
    // Jumping thru the trampolines created above slows things down by about 1%.
    // If part of the cache is beyond the 32M limit, avoid using this area
+diff --git a/GLideN64/src/RunoutRows.h b/GLideN64/src/RunoutRows.h
+new file mode 100644
+--- /dev/null
++++ b/GLideN64/src/RunoutRows.h
+@@ -0,0 +1,63 @@
++#pragma once
++#include <stdint.h>
++#include <string.h>
++#ifdef __ARM_NEON
++#include <arm_neon.h>
++#endif
++
++// Each N64 TMEM line consists of 64-bit words. Odd rows exchange the
++// two 32-bit halves in each word. Only process complete, linear rows;
++// leave wrapping, partial and horizontally repeated tiles to GLideN64.
++namespace runout {
++enum Row { Other, CI8, RGBA16, IA8 };
++
++inline uint16_t read5551(const uint8_t *src)
++{
++    return (uint16_t(src[0]) << 8) | src[1];
++}
++
++inline bool unpack(Row format, const void *tmem, uint32_t offset,
++                   uint32_t width, bool odd, uint16_t *dst)
++{
++    const unsigned bytes = format == RGBA16 ? 2 : 1;
++    if (format == Other || width % 8 || offset >= 512 || width > (4096 - offset * 8) / bytes)
++        return false;
++    const auto *base = static_cast<const uint8_t *>(tmem);
++    const auto *src = base + offset * 8;
++    if (format == CI8) {
++        // NEON on ARMv7 has no gather. Inline the eight independent lookups
++        // instead of calling a texel function and masking the address per pixel.
++        const auto *palette = base + 2048;
++        for (unsigned x = 0; x < width; x += 8) {
++            for (unsigned k = 0; k < 8; ++k)
++                dst[x+k] = read5551(palette + 8 * src[x + (k ^ (odd ? 4 : 0))]);
++        }
++    } else if (format == RGBA16) {
++        for (unsigned x = 0; x < width; x += 8) {
++#ifdef __ARM_NEON
++            uint8x16_t v = vrev16q_u8(vld1q_u8(src + 2*x));
++            if (odd) v = vreinterpretq_u8_u32(vrev64q_u32(vreinterpretq_u32_u8(v)));
++            vst1q_u16(dst+x, vreinterpretq_u16_u8(v));
++#else
++            for (unsigned k = 0; k < 8; ++k)
++                dst[x+k] = read5551(src + 2*(x + (k ^ (odd ? 2 : 0))));
++#endif
++        }
++    } else {
++        for (unsigned x = 0; x < width; x += 8) {
++#ifdef __ARM_NEON
++            uint8x8_t v = vld1_u8(src+x);
++            if (odd) v = vreinterpret_u8_u32(vrev64_u32(vreinterpret_u32_u8(v)));
++            const uint8x8_t intensity = vorr_u8(vand_u8(v, vdup_n_u8(0xf0)), vshr_n_u8(v, 4));
++            vst1q_u16(dst+x, vorrq_u16(vmovl_u8(v), vshll_n_u8(intensity, 8)));
++#else
++            for (unsigned k = 0; k < 8; ++k) {
++                unsigned v = src[x + (k ^ (odd ? 4 : 0))];
++                dst[x+k] = v | ((v & 0xf0) * 0x110);
++            }
++#endif
++        }
++    }
++    return true;
++}
++}
+diff --git a/GLideN64/src/Textures.cpp b/GLideN64/src/Textures.cpp
+--- a/GLideN64/src/Textures.cpp
++++ b/GLideN64/src/Textures.cpp
+@@ -12,6 +12,7 @@
+ #include "gSP.h"
+ #include "N64.h"
+ #include "convert.h"
++#include "RunoutRows.h"
+ #include "FrameBuffer.h"
+ #include "Config.h"
+ #include "GLideNHQ/TxFilterExport.h"
+@@ -1358,11 +1359,23 @@
+ 	} else {
+ 		j = 0;
+ 		const u32 tMemMask = gDP.otherMode.textureLUT == G_TT_NONE ? 0x1FF : 0xFF;
++		runout::Row row = runout::Other;
++		if (glInternalFormat != internalcolorFormat::RGBA8 && tmptex.width <= u32(clampSClamp)+1 &&
++				tmptex.width <= u32(maskSMask)+1) {
++			if (GetTexel == GetCI8RGBA_RGBA5551) row = runout::CI8;
++			if (GetTexel == GetRGBA5551_RGBA5551) row = runout::RGBA16;
++			if (GetTexel == GetIA44_RGBA4444) row = runout::IA8;
++		}
+ 		for (y = 0; y < tmptex.height; ++y) {
+ 			ty = min(y, clampTClamp) & maskTMask;
+ 
+ 			u16 tmemOffset = (tmptex.tMem + *pLine * ty) & tMemMask;
+ 
++			if (row != runout::Other && runout::unpack(row, TMEM, tmemOffset, tmptex.width, ty & 1,
++					reinterpret_cast<u16 *>(pDest) + j)) {
++				j += tmptex.width;
++				continue;
++			}
+ 			i = (ty & 1) << 1;
+ 			for (x = 0; x < tmptex.width; ++x) {
+ 				tx = min(x, clampSClamp) & maskSMask;
