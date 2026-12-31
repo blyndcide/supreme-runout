@@ -22,14 +22,19 @@ build/first-boot: src/first-boot.c src/expand.c src/expand.h Makefile
 
 test: build/selector
 	python3 tests/catalog.py
+	python3 tests/controls.py
+	python3 tests/grid.py
 	python3 tests/launch.py
 	python3 tests/demo.py
 	python3 tests/copier.py
 	python3 tests/naomi.py
 	python3 tests/flycast.py
+	python3 tests/jit.py
 	python3 tests/shaders.py
 	python3 tests/n64.py
+	python3 tests/texture_rows.py
 	python3 tests/arcade.py
+	python3 tests/fbneo_render.py
 	python3 tests/steering.py
 	python3 tests/notice.py
 	python3 tests/storage.py
@@ -43,7 +48,7 @@ build/json.hpp:
 	printf '%s  %s\n' 9bea4c8066ef4a1c206b2be5a36302f8926f7fdc6087af5d20b417d0cf103ea6 $@.tmp | sha256sum -c -
 	mv $@.tmp $@
 
-build/selector: src/catalog.hpp build/json.hpp
+build/selector: src/catalog.hpp src/controls.hpp build/json.hpp
 	$(CXX) -std=c++17 -O2 -Ibuild -DLIST_ONLY -x c++ $< -o $@
 
 build/demo: src/demo.c Makefile
@@ -56,3 +61,9 @@ cabinet: build/json.hpp build/first-boot build/demo
 	$(CROSS_COMPILE)g++ -Wno-psabi -std=c++17 $(ARM) -Ibuild -static-libstdc++ -static-libgcc src/menu.cpp $(LINK) -lSDL2 -lSDL2_image -lSDL2_ttf -o build/menu
 	$(CROSS_COMPILE)gcc $(ARM) src/volkeys.c $(LINK) -lasound -o build/volkeys
 	$(CROSS_COMPILE)strip build/menu build/volkeys
+
+.PHONY: test-panel
+test-panel: build/json.hpp
+	test -n "$(BOARD_SYSROOT)" && test -n "$(LIBROOT)" && test -n "$(QEMU_ARM)"
+	$(CROSS_COMPILE)g++ -Wno-psabi -std=c++17 $(ARM) -Ibuild -Isrc -static-libstdc++ -static-libgcc tests/panel.cpp $(LINK) -lSDL2 -lSDL2_image -lSDL2_ttf -o build/panel
+	python3 tests/panel.py

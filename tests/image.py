@@ -123,6 +123,12 @@ def verify(image):
     else:
         for name in ('expand.pending', 'expand-notice.txt', 'first-boot'):
             assert 'Inode:' not in out('debugfs', '-R', 'stat /' + name, block)
+    guides = sp.check_output(['debugfs','-R','cat /sdl/controls.json',block],stderr=sp.PIPE)
+    assert guides == sp.check_output(['git','show',':SYSTEM/sdl/controls.json'])
+    assert len(json.loads(guides)['games']) == len(catalog)
+    assert sp.check_output(['debugfs','-R','cat /sdl/menu',block],stderr=sp.PIPE) == sp.check_output(
+        ['git','show',':runtime/sdl/menu'])
+    print('PASS ARM selector and all cabinet guides on SYSTEM')
     assert 'Inode:' not in out('debugfs', '-R', 'stat /remaps', block)
     assert 'Inode:' not in out('debugfs', '-R', 'stat /cores/flycast_libretro.so', block)
     assert 'Inode:' not in out('debugfs', '-R', 'stat /demo-enabled', block)

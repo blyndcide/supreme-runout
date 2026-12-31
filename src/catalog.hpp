@@ -134,9 +134,18 @@ void catalog(string root){
 }
 int listing(){for(auto& g:games)cout<<g.title<<'|'<<g.core<<'|'<<g.res<<'|'<<g.rom<<'|'<<g.art<<'\n';return 0;}
 #ifdef LIST_ONLY
+#include "controls.hpp"
 int main(int argc,char** argv){
  if(argc<3)return 2;
  catalog(argv[2]);
+ if(string(argv[1])=="--guides" && argc==4){
+  auto data=controls::data(argv[3]);
+  for(auto& game:games)if(!game.rom.empty()){
+   auto g=controls::lookup(game,argv[2],data);
+   cout<<nlohmann::json{game.title,g.matched,g.actions,g.tip}.dump()<<'\n';
+  }
+  return 0;
+ }
  if(string(argv[1])=="--status"){cout<<statusText<<endl;return 0;}
  if(string(argv[1])=="--navigate" && argc==5){
   selectGame(atoi(argv[3]));
