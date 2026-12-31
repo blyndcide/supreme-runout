@@ -327,7 +327,7 @@ static void systemView(const Group &group) {
     // can block the first draw while the kernel scans the allocation table.
     badge(271, 920, 16, shifterRed);
     type("Controls check", 300, 919, 21, 260, white, Left);
-    type(statusText.empty() || statusText.find("No games found") == 0 ? "v1.12 experimental" : statusText,
+    type(statusText.empty() || statusText.find("No games found") == 0 ? "v1.5" : statusText,
          1238, 919, 21, 660, cyan, Right);
 }
 // JPEGs are usually 24-bit. Convert the smaller source once before scaling.

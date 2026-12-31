@@ -263,7 +263,7 @@ Manual launches wait for a fresh Start press and release. Left orange returns to
 
 With the cabinet build environment set, run `make test-panel` to exercise the actual ARM SDL code under QEMU. This test creates placeholder filenames in a temporary directory, renders all guides and checks the launch buttons and timing. For still previews, run the menu from a scratch directory containing `menu.ttf` and `controls.json`. Pass `--preview`, `--guide-preview`, `--attract-preview`, `--boot-preview` or `--inputs-preview`, followed by the GAMES directory and optional zero-based index from `--list`. The input preview uses simulated readings.
 
-## Experimental performance changes
+## Renderer and memory optimizations
 
 - Flycast Lite recycles the ARM32 compiler's intermediate instructions after emitting each block. Relinking retains the final condition. Debug builds keep the original instruction lists. The 17 MiB SH4 and 1 MiB ARM7 code buffers use a page-aligned, uninitialized section. The linker checks branch reach and initialization flushes the emitted helper instructions. The shader pool remains unchanged.
 - FBNeo draws visible road and tile spans in Full Throttle and clips sprite and tile work in Big Run. The 68000 path skips a callback when no driver registered one. The renderer regression test checks synthetic layers, tile maps, priorities and zoomed sprites.

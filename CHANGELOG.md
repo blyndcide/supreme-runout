@@ -1,6 +1,6 @@
 # Supreme Runout changelog
 
-## Unreleased
+## 1.5
 
 - In Cruis’n World, pull the shifter down to zoom back out after pressing red. The shifter still navigates menus and yellow Music changes the radio station.
 - Burnout Legends (US) uses simpler lighting and texture shaders. PPSSPP can compile 48 known shader combinations at startup to reduce hitches around race starts and crashes.
