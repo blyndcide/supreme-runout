@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Cruis’n Exotica now sees a single controller so it can start without waiting for extra players. The Dreamcast Crazy Taxi and PSP Burnout Legends guides explain the first save prompts.
 - RetroArch releases a duplicate cartridge buffer after loading an N64 game. The buffer held 4 to 32 MiB for the configured titles.
 - Fixed distant scenery hiding the road in South Park Rally on Nintendo 64.
 - Added an optional offline checker for the 25 standalone FBNeo and MAME 2003 ZIPs.

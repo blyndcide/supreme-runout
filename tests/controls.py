@@ -38,6 +38,16 @@ with tempfile.TemporaryDirectory() as tmp:
         assert max(map(len,actions))<=24 and len(tip)<72, name
     assert result['Crazy Taxi'][1][3:6] == ['Drive','Reverse','Next pause option']
     assert result['Crazy Taxi'][1][6:8] == ['Drive / B','Reverse / A']
+    assert 'right orange (A)' in result['Crazy Taxi'][2]
+    # Exotica defaults to as many players as there are connected N64 pads.
+    # Leave only the cabinet wheel connected so Start and gas reach a race.
+    exotica = root/'ControlRemaps/Mupen64Plus-Next/crusnext.rmp'
+    devices = dict(line.split(' = ') for line in exotica.read_text().splitlines()
+                   if line.startswith('input_libretro_device_'))
+    assert [devices[f'input_libretro_device_p{i}'] for i in range(1, 5)] == ['"1"', '"0"', '"0"', '"0"']
+    _, actions, hint = result['Burnout Legends']
+    assert actions[6:8] == ['Horn / siren (O)', 'Accelerate / confirm (X)']
+    assert 'New Profile' in hint and 'left orange' in hint
     assert result['4 Wheel Thunder'][1][2] == 'Brake / reverse'
     assert result['Exhibition of Speed'][1][5:8] == ['Upshift','Change view','Downshift / confirm']
     assert result['POD Speedzone'][1][5:8] == ['Handbrake','Use power-up / back','Boost / confirm']

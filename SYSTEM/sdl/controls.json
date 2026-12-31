@@ -125,7 +125,7 @@
     "ps1-wipeout-3": {"map": [517, 0, 1, 4, 5, 8, 9, 0, 3], "actions": ["Accelerate", "Drop weapon", "Up", "Down", "Fire weapon", "Change view", "Accelerate", "Start / pause"]},
     "ps1-wipeout-xl": {"map": [773, 13, 12, 4, 5, 8, 9, 0, 3], "actions": ["Thrust", "Fire weapon", "Nose down", "Nose up", "Discard weapon", "Change view / back", "Thrust / confirm", "Start / pause"]},
     "ps1-woody-woodpecker-racing": {"map": [517, 0, 1, 4, 5, 8, 9, 0, 3], "actions": ["Accelerate", "Brake", "Up", "Down", "Look back", "Change view", "Accelerate", "Start / pause"]},
-    "psp-burnout-legends": {"map": [1, 0, 1, 4, 5, 11, 8, 0, 3], "actions": ["Accelerate", "Brake / reverse", "Up", "Down", "Boost / Impact Time", "Horn / siren", "Accelerate", "Start / pause"]},
+    "psp-burnout-legends": {"map": [1, 0, 1, 4, 5, 11, 8, 0, 3], "actions": ["Accelerate", "Brake / reverse", "Up", "Down", "Boost / Impact Time", "Horn / siren (O)", "Accelerate / confirm (X)", "Start / pause"]},
     "radr": {"map": [1, 13, 12, 14, 15, 9, 2, 8, 3], "actions": ["Accelerate", "Brake", "Low gear", "High gear", "", "Insert coin", "", "Start"]},
     "shangon": {"map": [1, 13, 12, 4, 5, 0, 2, 8, 3], "actions": ["Accelerate", "Brake", "", "", "Boost", "Insert coin", "", "Start"]},
     "slipstrmh": {"map": [1, 13, 12, 14, 15, 9, 2, 8, 3], "actions": ["Accelerate", "Brake", "Low gear", "High gear", "", "Insert coin", "", "Start"]},
@@ -137,7 +137,7 @@
   },
   "games": {
     "dreamcast/4wheelthunder.chd": {"profile": "dc-4-wheel-thunder", "year": 2000, "tip": "Choose automatic gears for this layout."},
-    "dreamcast/crazytaxi.chd": {"profile": "dc-crazy-taxi", "year": 2000},
+    "dreamcast/crazytaxi.chd": {"profile": "dc-crazy-taxi", "year": 2000, "tip": "Press right orange (A) to create a save when asked."},
     "dreamcast/crzytaxi.zip": {"profile": "crzytaxi", "year": 1999, "tip": "Wait for the game title before pressing Start."},
     "dreamcast/daytona.chd": {"profile": "dc-daytona-usa", "year": 2000, "tip": "Choose automatic gears for this layout."},
     "dreamcast/eos.chd": {"profile": "dc-exhibition-of-speed", "year": 2001, "tip": "Use controller Config 1. Choose Quick Race to drive right away."},
@@ -291,6 +291,6 @@
     "ps1/wipeout 3 (usa).chd": {"profile": "ps1-wipeout-3", "year": 1999, "tip": "Step on brake to discard a weapon. Press red to fire it."},
     "ps1/wipeout xl (usa).chd": {"profile": "ps1-wipeout-xl", "year": 1996, "tip": "The brake pedal fires your weapon. Red discards it."},
     "ps1/woody woodpecker racing (usa).chd": {"profile": "ps1-woody-woodpecker-racing", "year": 2000},
-    "psp/burnout.iso": {"profile": "psp-burnout-legends", "year": 2005, "tip": "Hold red while crashing to use Impact Time."}
+    "psp/burnout.iso": {"profile": "psp-burnout-legends", "year": 2005, "tip": "Shift down for New Profile. Tap left orange after saving."}
   }
 }
