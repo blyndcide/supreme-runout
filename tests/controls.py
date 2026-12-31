@@ -202,6 +202,7 @@ with tempfile.TemporaryDirectory() as tmp:
     file.write_text(original)
     (root/'GameOverrides/FlycastLite/jambo.cfg').write_text('input_player1_a_btn = "2"\n')
     assert not guides()['Jambo! Safari (NAOMI)'][0]
+    (root/'GameOverrides/FlycastLite/jambo.cfg').unlink()
     wheel = root/'GameOverrides/PCSX-ReARMed/Felony 11-79 (USA).cfg'
     aliases = wheel.read_text()
     wheel.write_text(aliases.replace('"+0"', '"-0"'))
@@ -216,27 +217,54 @@ with tempfile.TemporaryDirectory() as tmp:
     assert not any(v[0] for v in guides(root/'absent').values())
     print('PASS changed mappings, overrides and missing or malformed guide data')
 
-    # A user can add a folder, ROM and nothing else. Show the bindings
-    # RetroArch actually loads without borrowing a driving action by title.
+    # Every reviewed mapping must survive a change to the shared templates.
+    defaults = doc['defaults']
+    assert len(defaults) == 7
+    for name in defaults:
+        template = root/'ControlRemaps'/name/(name+'.rmp')
+        content = template.read_bytes()
+        template.write_text('input_player1_btn_start = "-1"\n')
+        assert guides() == result, name
+        template.write_bytes(content)
+    print('PASS all reviewed games have independent layouts')
+
+    # A user can add a folder, ROM and nothing else. Check native controller
+    # labels, coin access, and the shared Music button on the new layouts.
     extra = {
-        'fbneo':     ('extra.zip', ['R2', 'L2', 'Up', 'Down', 'X', 'B', 'A']),
-        'dreamcast': ('extra.zip', ['R2', 'L2', 'Up', 'Down', 'Y', 'A', 'B']),
-        'mame2003':  ('extra.zip', ['R stick up + B', 'R stick left + Y', 'Up', 'Down', 'X', 'Select', 'A']),
-        'n64':       ('extra.z64', ['B', 'Y', 'Up', 'Down', 'L2', 'X', 'R2']),
-        'ps1':       ('extra.chd', ['B', 'Y', 'Up', 'Down', 'A', 'X', 'R']),
-        'psp':       ('extra.iso', ['B', 'Y', 'Up', 'Down', 'R', 'A', 'X']),
+        'fbneo':     ('extra.zip', 'FinalBurn Neo', ['R2', 'L2', 'L', 'R', 'Y', 'Insert coin', 'B', 'A']),
+        'dreamcast': ('extra.chd', 'FlycastLite', ['R trigger', 'L trigger', 'B', 'A', 'X', 'D-pad up', 'D-pad down', 'Y']),
+        'arcade':    ('arc.ZIP', 'FlycastArcade', ['R trigger', 'L trigger', 'Up', 'Down', 'Button 2', 'Insert coin', 'Button 1', 'Button 3']),
+        'mame2003':  ('extra.zip', 'MAME 2003 (0.78)', ['Pedal 1 / Button 1', 'Pedal 2 / Button 2', 'Joystick up', 'Joystick down', 'Button 4', 'Insert coin', 'Button 3', 'Button 5']),
+        'n64':       ('extra.z64', 'Mupen64Plus-Next', ['A', 'B', 'R shoulder', 'Z trigger', 'C-Up', 'Stick up', 'Stick down', 'C-Down']),
+        'ps1':       ('extra.chd', 'PCSX-ReARMed', ['Cross', 'Square', 'D-pad up', 'D-pad down', 'Circle', 'Triangle', 'R1', 'L1']),
+        'psp':       ('extra.iso', 'PPSSPP', ['Cross', 'Square', 'L shoulder', 'R shoulder', 'Circle', 'D-pad up', 'D-pad down', 'Triangle']),
     }
-    for system, (rom, _) in extra.items():
-        directory = root/system/('Added '+system)
+    for system, (rom, _, _) in extra.items():
+        directory = root/('dreamcast' if system=='arcade' else system)/('Added '+system)
         directory.mkdir(parents=True)
         (directory/rom).touch()
     result = guides()
-    for system, (_, keys) in extra.items():
+    for system, (rom, template, keys) in extra.items():
         match, actions, tip = result['Added '+system]
-        assert not match and 'RetroPad' in tip
-        y = {'fbneo': 'Y', 'dreamcast': 'X', 'mame2003': 'L'}.get(system, 'Unassigned')
-        assert actions == ['Left stick X', *keys, 'Start', y], (system, actions)
-    print('PASS games added without presets or artwork on all six cores')
+        assert not match and 'RetroPad' not in tip and tip
+        assert actions == ['Left stick X', *keys[:-1], 'Start', keys[-1]], (system, actions)
+        ids = defaults[template]['map']
+        assert len(ids) == 10 and len(set(ids[1:])) == 9 and ids[8] == 3
+        assert ids[0] == (517 if system=='ps1' else 1)
+        if system in ('arcade','mame2003','fbneo'):
+            assert ids[6] == 2 and 'coin' in tip
+        if system in ('ps1','psp','n64'):
+            assert ids[1:3] == [0,1]
+        # RetroArch materializes the full template under the game name.
+        saved = root/'ControlRemaps'/('FlycastLite' if system=='arcade' else template)/(Path(rom).stem+'.rmp')
+        contents = (root/'ControlRemaps'/template/(template+'.rmp')).read_text()
+        saved.write_text(contents)
+        assert guides()['Added '+system] == result['Added '+system]
+        saved.write_text(contents.replace('input_player1_btn_start = "3"', 'input_player1_btn_start = "11"'))
+        changed = guides()['Added '+system]
+        assert changed[1][8] == 'R' and 'RetroPad' in changed[2]
+        saved.unlink()
+    print('PASS seven controller defaults, Flycast archive routing and custom saves')
 
     # Our RetroArch uses the ROM stem for content remaps, even when the
     # folder name has a preset of its own. A partial file replaces the

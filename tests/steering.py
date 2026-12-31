@@ -71,7 +71,10 @@ with tarfile.open('sources/fbneo.tar.gz') as archive:
     frontend = read('burner/libretro/libretro.cpp')
     preset_list = frontend.split('static bool runout_driving_game(')[1].split('};')[0]
     assert '"hotchase"' in preset_list and '"wecleman"' not in preset_list
-    for file in Path('GAMES/ControlRemaps/FinalBurn Neo').glob('*.rmp'):
+    remaps = Path('GAMES/ControlRemaps/FinalBurn Neo')
+    template = remaps / 'FinalBurn Neo.rmp'
+    assert template.is_file() and '"FinalBurn Neo"' not in preset_list
+    for file in set(remaps.glob('*.rmp')) - {template}:
         assert f'"{file.stem}"' in preset_list, file
 
 source = r"""

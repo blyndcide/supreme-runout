@@ -30,7 +30,7 @@ The menu finds games automatically. The folder name is the display title. For op
 
 ## How to play
 
-The controls screen waits for you. It shows each cabinet control with its action or the original controller button. For games you add without a preset or layouts you change, it shows RetroArch’s button names when it can read the mapping. To check or change them, hold **Music** and press **Start** in the game.
+The controls screen waits for you. Games with a preset show their actions. Games you add start with [default controls for their system](CONTROLS.md#games-you-add). Try **left orange** for a coin in arcade games. If you change a layout, the guide shows RetroArch’s button names when it can read the mapping. To check or change them, hold **Music** and press **Start** in the game.
 
 To check your wheel, pedals, shifter and buttons, select **System** and press the **red shifter button**. Hold **left orange** to return. This screen reads the controls without changing calibration.
 

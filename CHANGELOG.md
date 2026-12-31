@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Added seven default racing layouts for games without presets. Flycast arcade ZIPs get a coin button, Dreamcast discs get console controls and the launch guide shows the controller buttons. All 156 reviewed games keep their own layouts.
 - Reviewed all 156 games against the Ridge Racer and OutRun controls workbook. The launch guide shows each game's shifter and button actions, including a separate Music row when used.
 - Fixed Road Rash 64 combat. Push the shifter up to kick, tap down to punch or hold down to swing a weapon. Red does a wheelie and confirms menu choices.
 - Added checks for accidental duplicate assignments, including different RetroPad buttons that send the same neGcon input.

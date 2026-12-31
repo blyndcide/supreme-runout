@@ -1,4 +1,4 @@
-/* Test double for the lifetime of content passed to a libretro core. */
+/* Test double for ARM frontend content and remap tests. */
 #include "libretro.h"
 #include <assert.h>
 #include <stdio.h>
@@ -28,6 +28,10 @@ void retro_set_controller_port_device(unsigned p, unsigned dev) {
     (void)dev;
 }
 void retro_get_system_info(struct retro_system_info *i) {
+    if (getenv("PROBE_FLYCAST")) {
+        *i = (struct retro_system_info){"FlycastLite", "1", "chd|zip", true, true};
+        return;
+    }
     *i = (struct retro_system_info){"Lifetime Test", "1", "z64|v64|n64", false, false};
 }
 void retro_get_system_av_info(struct retro_system_av_info *av) {
@@ -38,6 +42,11 @@ void retro_init(void) {}
 void retro_deinit(void) {}
 bool retro_load_game(const struct retro_game_info *g) {
     const struct retro_game_info_ext *ext = NULL;
+    if (getenv("PROBE_FLYCAST")) {
+        assert(g && g->path);
+        seen++;
+        return true;
+    }
     assert(g && g->data && g->size == 65536 && !memcmp(g->data, "SR TEST", 7));
     assert(env(RETRO_ENVIRONMENT_GET_GAME_INFO_EXT, &ext) && ext);
     assert(ext->data == g->data && ext->size == g->size);

@@ -22,6 +22,7 @@ struct Guide {
     array<string, size(names)> actions{};
     string tip, year, platform;
     bool matched = false;
+    bool standard = false;
 };
 inline bool remap(const string &path, Mapping &ids) {
     ifstream f(path);
@@ -97,6 +98,9 @@ inline Guide lookup(const Game &g, const string &root, const nlohmann::json &doc
         if (system == p.folder) out.platform = p.system;
     const bool arcade = system == "dreamcast" && folded(file.substr(file.rfind('.') + 1)) == "zip";
     if (system == "dreamcast") out.platform = arcade ? "Flycast arcade" : "Dreamcast";
+    // Flycast ZIPs need a coin input. Only the fallback differs. All
+    // player saves stay in FlycastLite, just as in config_load_remap().
+    const string defaults = arcade ? "FlycastArcade" : dir;
 
     // Match the packaged RetroArch config_load_remap(). It loads one file,
     // never a folder-name remap. Unset buttons map to themselves. Leave the
@@ -106,8 +110,8 @@ inline Guide lookup(const Game &g, const string &root, const nlohmann::json &doc
     bool valid = true;
     const bool reserved = folded(stem) == folded(dir) || stem.find('~') != string::npos;
     const string gameRemap = reserved ? "games/" + stem : stem;
-    for (const auto &name : {gameRemap, dir}) {
-        string path = root + "/ControlRemaps/" + dir + "/" + name + ".rmp";
+    for (const auto &name : {dir + "/" + gameRemap, defaults + "/" + defaults}) {
+        string path = root + "/ControlRemaps/" + name + ".rmp";
         struct stat st;
         if (lstat(path.c_str(), &st)) {
             if (errno == ENOENT) continue;
@@ -155,6 +159,19 @@ inline Guide lookup(const Game &g, const string &root, const nlohmann::json &doc
     if (sonic && sonicAxes != 3) valid = false;
     if ((menuAxes || fullTurn) && menuAxes != 3) valid = false;
     try {
+        // Show controller names only for a known device and exact mapping.
+        // A game saved with unchanged defaults still gets the same guide.
+        if (valid && !menuAxes && !doc.at("games").contains(game) && doc.contains("defaults")) {
+            const auto &layout = doc.at("defaults").at(defaults);
+            if (layout.at("map") == ids) {
+                auto labels = layout.at("actions").get<array<string, 9>>();
+                out.tip = layout.at("tip").get<string>();
+                out.actions[0] = "Left stick X";
+                copy(labels.begin(), labels.end(), out.actions.begin() + 1);
+                out.standard = true;
+                return out;
+            }
+        }
         const auto &entry = doc.at("games").at(game);
         if (arcade) out.platform = folded(stem) == "ftspeed" || folded(stem) == "maxspeed" ? "Atomiswave" : "NAOMI";
         if (entry.contains("year")) out.year = to_string(entry.at("year").get<int>());

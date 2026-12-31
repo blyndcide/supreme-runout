@@ -25,6 +25,22 @@ The guide before each game shows the controls for that version. Push the shifter
 
 When the guide lists **Music**, use it alone for the action shown. The [cabinet shortcuts](README.md#remap-controls) still use Music. Holding it before pressing the other button can also trigger the game's action.
 
+## Games you add
+
+If a game has no preset, the launch guide shows the controller buttons it receives. These are starting points for racing games. Actual actions depend on the game. The wheel sends horizontal analog steering and Start stays Start.
+
+| System | Gas / brake | Shifter up / down | Red | Left / right orange | Music |
+| --- | --- | --- | --- | --- | --- |
+| Dreamcast discs | R / L triggers | B / A | X | D-pad up / down | Y |
+| NAOMI and Atomiswave ZIPs | R / L triggers | Up / down | Button 2 | Coin / Button 1 | Button 3 |
+| FinalBurn Neo | R2 / L2 | L / R | Y | Coin / B | A |
+| MAME 2003 | Pedals 1 / 2 and buttons 1 / 2 | Joystick up / down | Button 4 | Coin / Button 3 | Button 5 |
+| Nintendo 64 | A / B | R / Z | C-Up | Stick up / down | C-Down |
+| PlayStation | Cross / Square | D-pad up / down | Circle | Triangle / R1 | L1 |
+| PSP | Cross / Square | L / R | Circle | D-pad up / down | Triangle |
+
+Try the orange buttons to move through menus on Dreamcast, N64 and PSP. On PlayStation, try the shifter. For arcade games insert a coin with left orange, then press Start. If a game needs different controls, [remap it in RetroArch](README.md#remap-controls). The changes save for that game when you exit.
+
 ## How we adapt the cabinet workbook
 
 1. Match the game and platform in the Ridge Racer and OutRun PC list, then check the full games list. The workbook covers 84 of the 156 presets, including regional equivalents. Ten matching entries have no control notes. Use the game's default controller screen and core inputs to fill gaps.

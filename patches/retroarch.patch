@@ -1,5 +1,5 @@
 diff --git a/configuration.c b/configuration.c
-index b7329ec..3cea314 100644
+index b7329ec..1132642 100644
 --- a/configuration.c
 +++ b/configuration.c
 @@ -3865,6 +3865,8 @@ static struct config_float_setting *populate_settings_float(
@@ -126,7 +126,7 @@ index b7329ec..3cea314 100644
  
     strlcpy(remap_path, core_name, sizeof(remap_path));
  
-@@ -9866,85 +9821,40 @@ bool config_load_remap(const char *directory_input_remapping,
+@@ -9866,85 +9821,49 @@ bool config_load_remap(const char *directory_input_remapping,
        }
     }
  
@@ -218,6 +218,15 @@ index b7329ec..3cea314 100644
 -      }
 +      if (path_is_valid(game_path))
 +         return false;
++      /* Arcade ZIPs need a coin input. Share the game save location
++       * with Dreamcast, but start with a separate controller layout. */
++      if (string_is_equal(core_name, "FlycastLite"))
++      {
++         const char *content = path_get(RARCH_PATH_CONTENT);
++         if (content && string_is_equal_noncase(path_get_extension(content), "zip"))
++            fill_pathname_join_special_ext(core_path, directory_input_remapping,
++                  "FlycastArcade", "FlycastArcade", FILE_PATH_REMAP_EXTENSION, sizeof(core_path));
++      }
 +      new_conf = config_file_new_from_path_to_string(core_path);
 +      notification_show_remap_load = false;
 +      if (!new_conf)
@@ -241,7 +250,7 @@ index b7329ec..3cea314 100644
     if (notification_show_remap_load)
     {
        char msg[128];
-@@ -11791,7 +11701,7 @@ int8_t config_save_overrides(enum override_type type,
+@@ -11791,7 +11710,7 @@ int8_t config_save_overrides(enum override_type type,
      * > Cannot save a per-game or per-content-directory
      *   override if we have no content */
     if (   (!core_name || !*core_name)
@@ -250,7 +259,7 @@ index b7329ec..3cea314 100644
        return false;
  
     settings = (settings_t*)calloc(1, sizeof(settings_t));
-@@ -11828,9 +11738,8 @@ int8_t config_save_overrides(enum override_type type,
+@@ -11828,9 +11747,8 @@ int8_t config_save_overrides(enum override_type type,
     }
  
     /* Get base config directory */

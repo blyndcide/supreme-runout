@@ -491,8 +491,9 @@ static void howto(const Game &game, const controls::Guide &guide, bool automatic
     const int bottom = tip ? 843 : 913;
     box(566, 182, 687, bottom - 182, 0x101b30);
     box(566, 182, 687, 4, cyan);
-    type(guide.matched ? "CABINET CONTROLS" : "CONTROL MAPPING", 595, 220, 21, 435, cyan, Left);
-    type(guide.matched ? "ACTION" : "RETROPAD", 1220, 220, 20, 215, muted, Right);
+    type(guide.matched ? "CABINET CONTROLS" : guide.standard ? "DEFAULT CONTROLS" : "CONTROL MAPPING",
+         595, 220, 21, 435, cyan, Left);
+    type(guide.matched ? "ACTION" : guide.standard ? "CONTROLLER" : "RETROPAD", 1220, 220, 20, 215, muted, Right);
     int count = 0;
     for (auto &a : guide.actions) count += !a.empty();
     if (count == 0) {

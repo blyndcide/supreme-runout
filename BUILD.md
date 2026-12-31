@@ -212,6 +212,10 @@ python3 tests/replay.py "$PRIVATE_GAMES_COPY" build/replay-pressure --frames 900
 
 ## Selector and controls
 
+RetroArch looks for a game remap first. If it finds none, it loads `GAMES/ControlRemaps/<core>/<core>.rmp` and saves changes under the game's name. Flycast Lite uses `FlycastArcade/FlycastArcade.rmp` for ZIPs and `FlycastLite/FlycastLite.rmp` for discs. Both save in `FlycastLite`. Keep this selection in sync in `patches/retroarch.patch` and `src/controls.hpp`.
+
+In `controls.json`, each `defaults` entry describes the matching template. Its map includes the device, the eight inputs below and the destination for Music. Its nine labels name controller inputs. When the mapping differs, the guide falls back to RetroPad labels. Each reviewed title has an independent remap so changes to the defaults only affect games without remaps.
+
 `SYSTEM/sdl/controls.json` ships next to the selector. Each game key combines the lowercase system folder and ROM filename. Games with the same layout can share a profile. For each profile, `map` holds the controller device ID followed by eight RetroPad destinations. The `actions` array uses those same eight positions.
 
 | Position | Cabinet input | RetroPad source |
@@ -229,7 +233,7 @@ If yellow Music has an action when pressed alone, add a separate `music` field t
 
 Keep `input_enable_hotkey_btn = "2"` in both `SYSTEM/retroarch.cfg` and the cabinet controller profile. RetroArch checks the explicit binding when suppressing menu actions during a shortcut. With only the controller profile set, pressing Music can clear the highlighted assignment in Port 1 Controls.
 
-Follow the [cabinet mapping notes](CONTROLS.md). Check the platform, controller mode and default in-game settings before assigning an action. Keep the native button label when uncertain. Leave unused entries empty. The wheel and cabinet shortcuts are drawn separately. A guide describes the game's default settings. The selector reads the first available game, directory or core remap. It falls back to RetroPad labels or the remapping instructions for unrecognized layouts. An in-game change, such as selecting a different controller type inside a game's options, can still affect accuracy.
+Follow the [cabinet mapping notes](CONTROLS.md). Check the platform, controller mode and default in-game settings before assigning an action. Keep the native button label when uncertain. Leave unused entries empty. The wheel and cabinet shortcuts are drawn separately. A guide describes the game's default settings. An in-game change, such as selecting a different controller type inside a game's options, can still affect accuracy.
 
 Manual launches wait for a fresh Start press and release. Left orange returns to the selected game. Automatic launches show the guide for five seconds, then start with the existing ten-minute watcher. Taking over during the guide starts a manual game. The guide, artwork, font cache and input check all live in the selector process, which exits before gameplay. The extra transition texture is used only with an accelerated SDL renderer.
 

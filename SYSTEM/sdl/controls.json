@@ -1,4 +1,13 @@
 {
+  "defaults": {
+    "FinalBurn Neo": {"map": [1, 13, 12, 10, 11, 1, 2, 0, 3, 8], "actions": ["R2", "L2", "L", "R", "Y", "Insert coin", "B", "Start", "A"], "tip": "Insert a coin with left orange, then press Start."},
+    "FlycastArcade": {"map": [1, 13, 12, 4, 5, 8, 2, 0, 3, 1], "actions": ["R trigger", "L trigger", "Up", "Down", "Button 2", "Insert coin", "Button 1", "Start", "Button 3"], "tip": "Insert a coin with left orange, then press Start."},
+    "FlycastLite": {"map": [1, 13, 12, 8, 0, 1, 4, 5, 3, 9], "actions": ["R trigger", "L trigger", "B", "A", "X", "D-pad up", "D-pad down", "Start", "Y"], "tip": "Try the orange buttons in menus and pull down to confirm."},
+    "MAME 2003 (0.78)": {"map": [1, 0, 1, 4, 5, 8, 2, 9, 3, 10], "actions": ["Pedal 1 / Button 1", "Pedal 2 / Button 2", "Joystick up", "Joystick down", "Button 4", "Insert coin", "Button 3", "Start", "Button 5"], "tip": "Insert a coin with left orange, then press Start."},
+    "Mupen64Plus-Next": {"map": [1, 0, 1, 13, 12, 9, 19, 18, 3, 8], "actions": ["A", "B", "R shoulder", "Z trigger", "C-Up", "Stick up", "Stick down", "Start", "C-Down"], "tip": "Try the orange buttons in menus and gas to confirm."},
+    "PCSX-ReARMed": {"map": [517, 0, 1, 4, 5, 8, 9, 11, 3, 10], "actions": ["Cross", "Square", "D-pad up", "D-pad down", "Circle", "Triangle", "R1", "Start", "L1"], "tip": "Try the shifter in menus and gas to confirm."},
+    "PPSSPP": {"map": [1, 0, 1, 10, 11, 8, 4, 5, 3, 9], "actions": ["Cross", "Square", "L shoulder", "R shoulder", "Circle", "D-pad up", "D-pad down", "Start", "Triangle"], "tip": "Try the orange buttons in menus and gas to confirm."}
+  },
   "profiles": {
     "bigrun": {"map": [1, 13, 12, 14, 15, -1, 2, 0, 3], "actions": ["Accelerate", "Brake", "Low gear", "High gear", "", "Insert coin", "Horn", "Start"]},
     "chasehq": {"map": [1, 0, 1, 14, 15, -1, 2, 9, 3], "actions": ["Accelerate", "Brake", "Low gear", "High gear", "", "Insert coin", "Turbo", "Start"]},

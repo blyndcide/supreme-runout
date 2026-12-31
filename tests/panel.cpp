@@ -115,8 +115,14 @@ int main(int argc, char **argv) {
         string file = p.folder == "dreamcast" ? "added.zip" : "added." + p.formats.front();
         Game added{"Custom", p.core, "native", p.folder + "/Custom/" + file, ""};
         auto info = controls::lookup(added, argv[1], data);
-        assert(!info.matched && info.year.empty() && info.actions[0] == "Left stick X");
-        if (p.folder == "dreamcast") assert(info.platform == "Flycast arcade");
+        assert(!info.matched && info.standard && info.year.empty() && info.actions[0] == "Left stick X");
+        if (p.folder == "dreamcast") {
+            assert(info.platform == "Flycast arcade" && info.actions[6] == "Insert coin");
+            added.rom = "dreamcast/Custom/added.chd";
+            auto disc = controls::lookup(added, argv[1], data);
+            assert(disc.standard && disc.platform == "Dreamcast" && disc.actions[6] == "D-pad up");
+            howto(added, disc, false);
+        }
         howto(added, info, false);
         assert(!SDL_UpdateTexture(tex, nullptr, page->pixels, page->pitch));
         howto(added, controls::Guide{}, true);

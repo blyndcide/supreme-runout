@@ -16,7 +16,7 @@ resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
 with tempfile.TemporaryDirectory() as folder:
     work = Path(folder)
     base = dict(os.environ, HOME=folder, XDG_CACHE_HOME=folder, XDG_CONFIG_HOME=folder, TMPDIR=folder)
-    for key in ('PROBE_REJECT', 'PROBE_RETAIN', 'RUNOUT_N64_GAME', 'LD_PRELOAD', 'LD_LIBRARY_PATH'):
+    for key in ('PROBE_REJECT', 'PROBE_RETAIN', 'PROBE_FLYCAST', 'RUNOUT_N64_GAME', 'LD_PRELOAD', 'LD_LIBRARY_PATH'):
         base.pop(key, None)
     with tarfile.open(repo / 'sources/mupen64plus_next.tar.gz') as archive:
         member = 'mupen64plus_next/libretro-common/include/libretro.h'
@@ -65,4 +65,35 @@ with tempfile.TemporaryDirectory() as folder:
     check('core requests persistence', retain=True, persistent=True)
     check('user enables run-ahead', runahead=True, persistent=True)
     check('core rejects content', reject=True)
+
+    # The same core takes both disc images and arcade archives. Check the
+    # actual ARM frontend's choice and where it saves on a normal exit.
+    remaps = work/'ControlRemaps'
+    templates = {}
+    for name in ('FlycastLite', 'FlycastArcade'):
+        target = remaps/name/(name+'.rmp')
+        target.parent.mkdir(parents=True)
+        templates[target] = (repo/'GAMES'/target.relative_to(work)).read_bytes()
+        target.write_bytes(templates[target])
+    cfg = work/'test.cfg'
+    with cfg.open('a') as config:
+        config.write(f'input_remapping_directory = "{remaps}"\n'
+                     'auto_remaps_enable = "true"\nremap_save_on_exit = "true"\n')
+
+    def remap(filename, left):
+        game = work/filename
+        game.touch()
+        sp.run([*run, '--config', cfg, '-L', other, '--max-frames=5', game], cwd=work,
+               env=dict(base, PROBE_FLYCAST='1'), check=True, capture_output=True, timeout=30)
+        saved = remaps/'FlycastLite'/(game.stem+'.rmp')
+        assert f'input_player1_btn_b = "{left}"' in saved.read_text().splitlines(), filename
+        assert all(f.read_bytes() == contents for f, contents in templates.items())
+        return saved
+
+    remap('Disc.chd', 4)
+    remap('Arcade.ZIP', 2)
+    custom = remap('Racer.zip', 2)
+    custom.write_text('input_player1_btn_b = "10"\n')
+    remap('Racer.zip', 10)
+    print('PASS ARM Flycast disc and arcade defaults, game saves and edited remap precedence')
 print('PASS ARM cartridge lifetime, explicit retention, core and game switches, rejection and unload')
