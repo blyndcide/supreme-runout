@@ -1,0 +1,34 @@
+# OutRun cabinet controls
+
+The guide before each game shows the controls for that version. Push the shifter **up** or pull it **down**. The red button on top of the shifter is a separate input.
+
+| Game | Shifter up | Shifter down | Red | Left orange | Right orange |
+| --- | --- | --- | --- | --- | --- |
+| Road Rash 64 | Kick | Tap to punch, hold to swing a weapon | Wheelie or confirm | Menu up | Menu down |
+| Mario Kart 64 | Hop or drift | Use item | Camera zoom | Stick up | Stick down |
+| Diddy Kong Racing | Drift or hop | Weapon or horn | Change view | Stick up | Stick down |
+| Wipeout 64 | Left air brake | Right air brake | Discard weapon | Menu up | Menu down |
+| Crash Team Racing | Hop or drift (R1) | Use item | Menu up | Hop or drift (L1) | Reverse or menu down |
+| Crazy Taxi (Dreamcast) | Reverse or confirm | Drive or back | — | Menu up | Menu down |
+| Crazy Taxi (NAOMI) | Drive | Reverse | — | Insert coin | — |
+| South Park Rally (Dreamcast) | Cycle pickups | Use pickup | Throw race item | Menu up | Menu down |
+| South Park Rally (N64) | D-pad up | D-pad down | Use pickup | Reverse or back | Cycle pickups |
+| OutRunners | Downshift | Upshift | Change music | Insert coin | Brake |
+
+## Controls that work together
+
+- **Mario Kart 64** — Hold right orange and pull the shifter down to fire a shell backward.
+- **Crash Team Racing** — Hold the shifter up while steering into a drift. Tap left orange as the boost meter fills. Each control operates a different shoulder button.
+- **Wipeout 64** — Both air brakes are on the shifter. The brake pedal fires a weapon.
+- **OutRunners** — The pedal and right orange operate the same brake. In **Driver** the brake pedal slows the car and left orange operates a separate handbrake.
+- **Gran Turismo 2** — In Arcade, left orange operates the emergency brake. Stop and hold yellow Music to reverse. In Simulation, red operates the emergency brake and left orange reverses.
+
+When the guide lists **Music**, use it alone for the action shown. The [cabinet shortcuts](README.md#remap-controls) still use Music. Holding it before pressing the other button can also trigger the game's action.
+
+## How we adapt the cabinet workbook
+
+1. Match the game and platform in the Ridge Racer and OutRun PC list, then check the full games list. The workbook covers 84 of the 156 presets, including regional equivalents. Ten matching entries have no control notes. Use the game's default controller screen and core inputs to fill gaps.
+2. Follow the physical action in the notes. On the [OutRun kit](https://www.buystuffarcades.com/pages/ridge-racer-outrun-mod-kit-configuration) B is left orange and A is right orange. Some rows use [other encoder labels](https://www.buystuffarcades.com/pages/racing-and-yoke-encoder-board-cheat-sheet). Preserve the cabinet action when a game's button letters differ. For example, the Dreamcast Crazy Taxi disc uses B for Drive and A for Reverse.
+3. Check the default settings on a clean launch. Some entries assume a custom save or extra buttons. Keep volume and cabinet shortcuts available. If an action is uncertain, show the original controller button in the guide.
+4. Compare what the emulated controller receives. In PCSX-ReARMed, RetroPad B and R2 can both send neGcon I. Y and L2 can both send II. Record intentional duplicates in [the control tests](tests/controls.py).
+5. Update the [remap](GAMES/ControlRemaps) and [guide](SYSTEM/sdl/controls.json) together. See the [field order](BUILD.md#selector-and-controls). Run `make test` and, with the cabinet build environment, `make test-panel`. Check initial prompts, menus, reverse, actions under throttle and pause in the game. Input tests alone cannot establish how the game plays.

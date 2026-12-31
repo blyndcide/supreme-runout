@@ -7,17 +7,19 @@
 // first number is the controller type. Remaining IDs follow the physical
 // cabinet order below. Input order is independent of the order in the rmp.
 namespace controls {
-using Mapping = array<int, 9>;
+// The optional last slot is the yellow Music button when pressed alone.
+using Mapping = array<int, 10>;
 const char *const names[] = {"Wheel",      "Gas",         "Brake",        "Shifter up", "Shifter down",
-                             "Red button", "Left orange", "Right orange", "Start"};
+                             "Red button", "Left orange", "Right orange", "Start", "Music"};
 const char *const keys[] = {"input_libretro_device_p1", "input_player1_btn_r2",   "input_player1_btn_l2",
                             "input_player1_btn_up",     "input_player1_btn_down", "input_player1_btn_x",
-                            "input_player1_btn_b",      "input_player1_btn_a",    "input_player1_btn_start"};
+                            "input_player1_btn_b",      "input_player1_btn_a",    "input_player1_btn_start",
+                            "input_player1_btn_y"};
 const map<string, string> directories = {{"fbneo", "FinalBurn Neo"},       {"dreamcast", "FlycastLite"},
                                          {"mame2003", "MAME 2003 (0.78)"}, {"n64", "Mupen64Plus-Next"},
                                          {"ps1", "PCSX-ReARMed"},          {"psp", "PPSSPP"}};
 struct Guide {
-    array<string, 9> actions{};
+    array<string, size(names)> actions{};
     string tip, year, platform;
     bool matched = false;
 };
@@ -25,7 +27,7 @@ inline bool remap(const string &path, Mapping &ids) {
     ifstream f(path);
     if (!f) return false;
     string line;
-    array<bool, 9> seen{};
+    array<bool, size(keys)> seen{};
     while (getline(f, line)) {
         if (line.size() > 1024) return false;
         istringstream s(line);
@@ -48,7 +50,7 @@ inline bool remap(const string &path, Mapping &ids) {
             if (value != 0) return false;
         } else if (key.find("input_player1_stk_") == 0)
             return false;
-        for (int i = 0; i < 9; i++)
+        for (size_t i = 0; i < size(keys); i++)
             if (key == keys[i]) {
                 if (seen[i] || (!i ? value < 1 : value < -1 || value > 23)) return false;
                 seen[i] = true;
@@ -100,7 +102,7 @@ inline Guide lookup(const Game &g, const string &root, const nlohmann::json &doc
     // never a folder-name remap. Unset buttons map to themselves. Leave the
     // device unknown until a file specifies it so defaults cannot claim a
     // title-specific driving action.
-    Mapping ids = {-1, 13, 12, 4, 5, 9, 0, 8, 3};
+    Mapping ids = {-1, 13, 12, 4, 5, 9, 0, 8, 3, 1};
     bool valid = true;
     const bool reserved = folded(stem) == folded(dir) || stem.find('~') != string::npos;
     const string gameRemap = reserved ? "games/" + stem : stem;
@@ -157,8 +159,14 @@ inline Guide lookup(const Game &g, const string &root, const nlohmann::json &doc
         if (arcade) out.platform = folded(stem) == "ftspeed" || folded(stem) == "maxspeed" ? "Atomiswave" : "NAOMI";
         if (entry.contains("year")) out.year = to_string(entry.at("year").get<int>());
         const auto &profile = doc.at("profiles").at(entry.at("profile").get<string>());
-        if (valid && profile.at("map") == ids) {
+        // Older profiles describe only the eight game inputs. If a game
+        // uses Music, a player edit to Y must also invalidate the guide.
+        auto expected = profile.at("map");
+        const bool music = profile.contains("music");
+        expected.push_back(music ? profile.at("music").at("id").get<int>() : ids.back());
+        if (valid && expected == ids) {
             auto actions = profile.at("actions").get<array<string, 8>>();
+            if (music) out.actions.back() = profile.at("music").at("action").get<string>();
             out.tip = fullTurn ? entry.value("turnTip", "Turn the wheel fully in menus.") : entry.value("tip", "");
             out.actions[0] = menuAxes ? "Steer / browse menus" : "Steer";
             copy(actions.begin(), actions.end(), out.actions.begin() + 1);
@@ -169,7 +177,7 @@ inline Guide lookup(const Game &g, const string &root, const nlohmann::json &doc
     }
     if (valid) {
         out.actions[0] = menuAxes ? "Left stick X + D-pad" : "Left stick X";
-        for (int i = 1; i < 9; i++) out.actions[i] = pad(ids[i]);
+        for (size_t i = 1; i < ids.size(); i++) out.actions[i] = pad(ids[i]);
         // The MAME 2003 core override additionally routes both pedals to
         // negative right-stick axes for its analog pedal inputs.
         if (system == "mame2003") {

@@ -58,10 +58,12 @@ with tempfile.TemporaryDirectory() as tmp:
             buttons.update(up=10, down=11)
         elif game not in ('shangon', 'hangon1', 'hangonjr', 'suzuka8h'):
             buttons.update(up=14, down=15)
-        if game in ('shangon', 'fullthrl', 'bigrun'):
-            buttons['x'] = 0
+        if game in ('fullthrl', 'bigrun'):
+            buttons.update(a=0, x=-1)
+        if game == 'shangon':
+            buttons.update(down=0, x=-1)
         if game == 'superchs':
-            buttons.update(l2=1, r2=0, x=9)
+            buttons.update(l2=1, r2=0, a=9, x=-1)
         if game == 'wecleman':
             buttons.update(l2=1, r2=-1, x=-1)
         for key, value in buttons.items():

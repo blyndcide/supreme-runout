@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Reviewed all 156 games against the Ridge Racer and OutRun controls workbook. The launch guide shows each game's shifter and button actions, including a separate Music row when used.
+- Fixed Road Rash 64 combat. Push the shifter up to kick, tap down to punch or hold down to swing a weapon. Red does a wheelie and confirms menu choices.
+- Added checks for accidental duplicate assignments, including different RetroPad buttons that send the same neGcon input.
 - Using Music + Start to leave RetroArch’s Port 1 Controls now preserves the highlighted assignment.
 - Faster Than Speed can reuse up to 32 MiB of cartridge data on the SD card to reduce zRAM use. The first launch creates the cache.
 - Cruis’n Exotica now sees a single controller so it can start without waiting for extra players. The Dreamcast Crazy Taxi and PSP Burnout Legends guides explain the first save prompts.
@@ -14,7 +17,7 @@
 - Removed the original PlayStation Destruction Derby and Bomberman Fantasy Race presets because analog steering did not work in driving tests. Destruction Derby 64 and Destruction Derby Raw remain available.
 - Added left and right menu navigation in eight PlayStation games and Drive and Reverse buttons in Road & Track Presents The Need for Speed.
 - Restored analog pedals in Test Drive 6, TNN Motorsports HardCore TR, NASCAR 98 and Hot Wheels Turbo Racing on PlayStation.
-- Aligned the pedals for Extreme-G, XG2, Road Rash 64, South Park Rally on N64, Chocobo Racing and the original PlayStation Need for Speed. Both Atomiswave games use up for low and down for high. The red button also boosts in Faster Than Speed.
+- Aligned the pedals for Extreme-G, XG2, Road Rash 64, South Park Rally on N64, Chocobo Racing and the original PlayStation Need for Speed. Both Atomiswave games use up for low and down for high. Right orange boosts in Faster Than Speed.
 - Reduced Flycast’s compiler memory use and eliminated 18 MiB of empty code buffers from the core file. Kept all 43 precompiled shaders. Reduced graphics submissions and disc decoding work and fixed two failures when memory is low.
 - Reduced memory and CPU use in several MAME 2003 racers, including Double Axle and Super Chase. The volume listener now ignores devices that only send driving inputs.
 - Fixed black tracks in Polaris SnoCross and Top Gear Hyper-Bike, restored the red camera button in California Speed and included the matching PPSSPP vector math tables.

@@ -98,8 +98,8 @@ with tempfile.TemporaryDirectory() as tmp:
         assert 'input_player1_btn_b = "2"' in preset  # Left orange still inserts a coin.
         if name == 'ftspeed':
             assert 'AWAVE_BTN0_KEY, "BOOST"' in buttons and '/* JOYPAD_B      */ AWAVE_BTN0_KEY' in core
-            assert all(f'input_player1_btn_{key} = "0"' in preset for key in ('a','x'))
-    print('PASS Atomiswave low/high and both Faster Than Speed boost buttons')
+            assert 'input_player1_btn_x = "-1"' in preset and 'input_player1_btn_a = "0"' in preset
+    print('PASS Atomiswave low/high and Faster Than Speed right orange boost')
     # Jambo uses P2's direction contacts for the P1 lever. Button 1 must
     # reach the throw contact or the game treats it as a pause toggle.
     jambo = inputs.split('InputDescriptors jambo_inputs = {')[1].split('};')[0]
@@ -107,8 +107,8 @@ with tempfile.TemporaryDirectory() as tmp:
     assert '{ NAOMI_UP_KEY, "LEVER UP", NAOMI_DOWN_KEY }' in jambo
     assert '{ NAOMI_DOWN_KEY, "LEVER DOWN", NAOMI_UP_KEY }' in jambo
     remap = Path('GAMES/ControlRemaps/FlycastLite/jambo.rmp').read_text().splitlines()
-    assert 'input_player1_btn_a = "0"' in remap
-    print('PASS Jambo right orange and shifter rope contacts')
+    assert 'input_player1_btn_x = "0"' in remap and 'input_player1_btn_a = "-1"' in remap
+    print('PASS Jambo red and shifter rope contacts')
     keys = maple[maple.index('enum NAOMI_KEYS'):maple.index('enum AWAVE_KEYS')]
     handler = core[core.index('struct CabinetTestKeys'):core.index('static CabinetTestKeys cabinetKeys')]
     test = r'''

@@ -18,8 +18,8 @@ for title in ('4wheelthunder', 'f1wrld', 'f355', 'ftspeed', 'sprally', 'tokyo2')
 # South Park Rally has separate controls for using a pickup and throwing
 # the race objective. Keep both accessible while the accelerator is held.
 rally = Path('GAMES/ControlRemaps/FlycastLite/sprally.rmp').read_text().splitlines()
-for button, target in [('x', 12), ('a', 1), ('b', 9), ('r2', 0), ('l2', 8),
-                       ('up', 4), ('down', 5), ('start', 3)]:
+for button, target in [('x', 9), ('a', 5), ('b', 4), ('r2', 0), ('l2', 8),
+                       ('up', 1), ('down', 12), ('start', 3)]:
     assert f'input_player1_btn_{button} = "{target}"' in rally, button
 assert (settings / 'Hydro Thunder (USA).opt').read_text() == defaults.replace(
     'per-strip (fast, least accurate)', 'per-triangle (normal)')

@@ -68,27 +68,37 @@ Use `GAMES/bios/` for PlayStation, Dreamcast, NAOMI and Atomiswave firmware. You
 
 ## Cabinet controls
 
+Check the guide before each game. The **shifter** can change gears, use items or attack. In many games the **orange buttons** move up and down in menus. When the guide lists **Music**, press the yellow button by itself for that action. The [in-game shortcuts](#remap-controls) still work. See [examples by game](CONTROLS.md).
+
 To play the factory games, select **Return to OutRun Supreme** or power off and remove the card.
 
 ### PlayStation
 
-Use the wheel to steer and the shifter to move up and down in menus. On the default layout, **right orange** is Cross, **left orange** is Triangle and the **red shifter button** is Circle.
+Use the wheel to steer. Most games use **gas** to confirm. In Chocobo Racing, press **brake** to confirm. In R4, press **red** to confirm and **gas** to cancel.
 
-**Reverse depends on the game.** In Gran Turismo and Gran Turismo 2, stop and hold **left orange**. In Driver, keep the **brake pedal** down after stopping. Games with their own control presets can use different buttons.
+**Reverse depends on the game.** In Gran Turismo and Gran Turismo 2 Simulation, stop and hold **left orange**. In Gran Turismo 2 Arcade, hold **Music** instead. Left orange is the emergency brake in Arcade. In Driver, keep the **brake pedal** down after stopping.
 
 ### Games for cabinet testing
 
-**South Park Rally (Dreamcast)** — Press the **red shifter button** to use the selected pickup, **right orange** to cycle pickups and **left orange** to throw a race item. In game menus, use gas to confirm and brake to go back.
+**South Park Rally (Dreamcast)** — Push the **shifter up** to cycle pickups and pull **down** to use one. Press **red** to throw a race item. In menus, use the orange buttons to move, gas to confirm and brake to go back.
 
-Most Nintendo 64 games use the standard wheel and pedal layout. Use the red button to fire in Extreme-G and XG2 or to do a wheelie in Road Rash 64. In South Park Rally on N64, press left orange to reverse. Some presets still need cabinet testing. Jambo! Safari (NAOMI), Faster Than Speed and Maximum Speed (Atomiswave) use Flycast Lite. Keep their ZIPs intact in the matching `dreamcast` folders. Faster Than Speed and Maximum Speed come with the wheel and pedals calibrated. Press left orange for a coin and Start to play. Push up for low and pull down for high in both games. Press the red shifter button or right orange to boost in Faster Than Speed.
+**Road Rash 64** — Push the **shifter up** to kick. Tap **down** to punch or hold **down** to swing your weapon. Press **red** for a wheelie or to confirm. Use the orange buttons to move through menus.
+
+**Crazy Taxi (Dreamcast)** — Push **up** to confirm the save prompt or go into Reverse. Pull **down** for Drive. Use the orange buttons to move through the pause menu. On **NAOMI**, up is Drive and down is Reverse.
+
+**Extreme-G and XG2** — **Red** fires your primary weapon and confirms menus. **Left orange** fires your secondary weapon. **Right orange** uses nitro.
+
+**South Park Rally (N64)** — **Red** uses a pickup, **right orange** cycles pickups and **left orange** reverses.
+
+**Atomiswave** — Faster Than Speed and Maximum Speed use Flycast Lite and include wheel and pedal calibration. Keep their ZIPs intact in the matching `dreamcast` folders. Press left orange for a coin and Start to play. Push up for low and pull down for high. Press **right orange** to boost in Faster Than Speed.
 
 Expand the card before copying the full set. To hide a game, remove its ROM from the card. You can leave its cover in place.
 
-**MAME 2003 test games** — Use left orange for a coin. In Super Off Road and Championship Sprint, turning the wheel farther turns the vehicle faster. Center the wheel to stop turning. In Super Off Road use the red shifter button or right orange for nitro. In Spy Hunter II, pull down to shift up one gear and push up to shift down. World Grand Prix uses analog steering and digital gas and brake.
+**MAME 2003 test games** — Use left orange for a coin. In Super Off Road and Championship Sprint, turning the wheel farther turns the vehicle faster. Center the wheel to stop turning. Use **red** for nitro in Super Off Road. In Spy Hunter II, press **red** for machine guns. Use brake for missiles and right orange for oil or bombs once collected. Pull down to shift up one gear and push up to shift down. World Grand Prix uses analog steering and digital gas and brake.
 
 ### NAOMI
 
-- **Jambo! Safari** — Press **right orange** or push the **shifter up** to throw the rope. Pull the **shifter down** to reel it in.
+- **Jambo! Safari** — Press **red** or push the **shifter up** to throw the rope. Pull the **shifter down** to reel it in.
 - **Crazy Taxi NAOMI Service** — To enter service menu, Press Start at the startup white NAOMI logo.
   - **Move down** — Hold both orange buttons and tap the brake once per item.
   - **Select** — Release the controls and press Start in the System Menu. Inside **Game Test Mode**, hold both orange buttons and Start for two seconds (Test).
@@ -143,7 +153,11 @@ On Linux, run `sh copy-games.sh` from the GAMES drive. Put the ZIPs in one sourc
 
 **Optional Pole Position sounds** — Both games share `pp2_17.wav` (explosion) and `pp2_18.wav` (tire screech). Put the two WAVs in `GAMES/samples/polepos/` or alongside your ZIPs in the copier’s source folder. Keep the game ZIPs intact. The sample files are not included in the image.
 
-Press **left orange** to insert a coin. On two-speed games, push the shifter up for low and pull down for high. F1 Exhaust Note and OutRunners use separate downshift and upshift inputs. The **red shifter button** activates boost in Super Hang-On, Full Throttle and Super Chase, and sounds the horn in Big Run.
+Press **left orange** to insert a coin. On two-speed games, push the shifter up for low and pull down for high. F1 Exhaust Note and OutRunners use separate downshift and upshift inputs.
+
+- Press **right orange** for boost in Full Throttle, Chase H.Q. and Super Chase, or for the horn in Big Run.
+- In **OutRunners**, right orange and the brake pedal operate the same brake. Red changes the music.
+- In **Super Hang-On**, pull the shifter down for turbo at speed.
 
 - **Crazy Taxi (NAOMI):** Put the unmodified split set `crzytaxi.zip` in `dreamcast/Crazy Taxi (NAOMI)/` and `naomi.zip` in `bios/` on GAMES. Keep both zipped. For Dreamcast, use `dreamcast/Crazy Taxi/crazytaxi.chd` instead.
 - **Double Axle** — In the pre-race shop, turn the wheel to **NITRO** and press **Start** to buy a charge for $3,000. Select **EXIT** and press **Start**. During the race, press the **red shifter button** to use it. Use one unmodified `dblaxle.zip` in `mame2003/Double Axle/`. The older 0.78 set can lack some sounds.

@@ -468,7 +468,11 @@ static void controlIcon(int i, int x, int y) {
         line(x - 11, y, x, y + d * 12, 4, gold);
         line(x + 11, y, x, y + d * 12, 4, gold);
     }
-    if (i >= 5) badge(x, y, 15, i == 5 ? red : i == 8 ? green : orange);
+    if (i == 9) {
+        badge(x, y, 15, yellow);
+        notes(x, y);
+    } else if (i >= 5)
+        badge(x, y, 15, i == 5 ? red : i == 8 ? green : orange);
     if (i == 6 || i == 7)
         for (int dx : {-3, 3}) chevron(x + dx, y, i == 6 ? -1 : 1, 4, ink);
 }
@@ -498,7 +502,7 @@ static void howto(const Game &game, const controls::Guide &guide, bool automatic
         type("Choose Controls, then Port 1 Controls.", 909, 603, 25, 634, muted);
     }
     int step = min(91, (bottom - 260) / max(1, count)), j = 0;
-    for (int i = 0; i < 9; i++) {
+    for (size_t i = 0; i < guide.actions.size(); i++) {
         if (guide.actions[i].empty()) continue;
         int y = 252 + j++ * step;
         box(591, y, 638, 2, rule);
