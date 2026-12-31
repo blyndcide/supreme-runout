@@ -20,7 +20,7 @@ static SDL_Renderer *renderer;
 static SDL_Texture *texture;
 static void *large, *small;
 static char capacity_text[96];
-static const unsigned ink=0x0a1321, white=0xf3f4ec, gold=0xffbb38, cyan=0x57e3ce;
+static const unsigned ink=0x080e1c, white=0xfff7e6, gold=0xffc251, cyan=0x54eed9;
 
 static void box(int x, int y, int w, int h, unsigned color) {
     SDL_Rect r={x,y,w,h};
@@ -39,24 +39,29 @@ static void text(void *font, const char *s, int y, unsigned color) {
 static int screen(int percent, const char *error, int restart) {
     int done=percent==100;
     box(0,0,1280,1024,ink);
-    for (int i=0; i<10; ++i) for (int j=0; j<2; ++j) if ((i+j)%2==0) {
-        box(272+i*14,145+j*14,14,14,white);
-        box(868+i*14,145+j*14,14,14,white);
+    unsigned colors[]={0xff553d,0xff8c30,gold};
+    for (int j=0;j<3;j++) for (int i=0;i<46;i++) {
+        int x=560+j*54+(46-i)/2;
+        box(x,85+i,41,1,colors[j]);
     }
-    text(small,"SUPREME RUNOUT",138,gold);
-    text(large,error ? "SETUP PAUSED" : done ? "SD CARD READY" : "FIRST TIME SETUP",295,white);
+    text(small,"SUPREME RUNOUT",159,white);
+    box(110,246,1060,598,0x101b30);
+    box(110,246,1060,5,error ? 0xff553d : done ? cyan : gold);
+    text(large,error ? "SETUP PAUSED" : done ? "SD CARD READY" : "FIRST TIME SETUP",297,white);
     const char *stage=percent<85 ? "Expanding GAMES to use the rest of your SD card" :
                                    "Verifying the expanded GAMES drive";
     text(small,error ? error : done ? capacity_text : stage,420,cyan);
-    box(198,544,884,12,0x344456);
+    box(198,533,884,32,0x304057);
     if (!error) {
         char label[16];
         snprintf(label,sizeof label,"%d%%",percent);
-        box(198,544,884*percent/100,12,done ? cyan : gold);
+        box(198,533,884*percent/100,32,done ? cyan : gold);
+        for (int i=1;i<20;i++) box(198+i*884/20,533,4,32,0x101b30);
         text(small,label,580,white);
     }
     if (error) {
-        text(small,"Power off and check the card on your computer.",700,gold);
+        box(198,533,884,32,0x101b30);
+        text(small,"Power off and check the card on your computer.",590,gold);
         text(small,"Back up your files before making repairs.",759,white);
     } else if (done) {
         text(small,restart ? "Power off, then turn the cabinet on again." :
@@ -66,6 +71,8 @@ static int screen(int percent, const char *error, int restart) {
         text(small,"Keep the cabinet on and the card inserted.",700,gold);
         text(small,"Your existing games stay in place.",759,white);
     }
+    for (int i=0;i<27;i++) for (int j=0;j<2;j++)
+        if ((i+j)%2==0) box(438+15*i,923+15*j,15,15,0x41526b);
     if (!renderer) return 1;
     SDL_PumpEvents();
     if (SDL_UpdateTexture(texture,NULL,page->pixels,page->pitch) ||
