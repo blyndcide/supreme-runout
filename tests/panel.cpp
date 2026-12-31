@@ -85,6 +85,18 @@ int main(int argc, char **argv) {
     cout << "PASS ARM render " << games.size() - 2 << " games with guides and both system entries. "
          << "QEMU draw CPU us median " << ticks[ticks.size() / 2] << " p95 " << ticks[ticks.size() * 95 / 100]
          << endl;
+    for (const auto &p : platforms) {
+        string file = p.folder == "dreamcast" ? "added.zip" : "added." + p.formats.front();
+        Game added{"Custom", p.core, "native", p.folder + "/Custom/" + file, ""};
+        auto info = controls::lookup(added, argv[1], data);
+        assert(!info.matched && info.year.empty() && info.actions[0] == "Left stick X");
+        if (p.folder == "dreamcast") assert(info.platform == "Flycast arcade");
+        howto(added, info, false);
+        assert(!SDL_UpdateTexture(tex, nullptr, page->pixels, page->pitch));
+        howto(added, controls::Guide{}, true);
+        assert(!SDL_UpdateTexture(tex, nullptr, page->pixels, page->pitch));
+    }
+    cout << "PASS ARM custom games with controller labels, missing artwork and unknown bindings" << endl;
     using namespace grid;
     queue({{145, SDL_JOYBUTTONUP, 7},
            {300, SDL_JOYBUTTONDOWN, 5},

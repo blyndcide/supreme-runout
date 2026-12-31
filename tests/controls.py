@@ -71,3 +71,50 @@ with tempfile.TemporaryDirectory() as tmp:
     assert not any(v[0] for v in guides(broken).values())
     assert not any(v[0] for v in guides(root/'absent').values())
     print('PASS changed mappings, overrides and missing or malformed guide data')
+
+    # A user can add a folder, ROM and nothing else. Show the bindings
+    # RetroArch actually loads without borrowing a driving action by title.
+    extra = {
+        'fbneo':     ('extra.zip', ['R2', 'L2', 'Up', 'Down', 'X', 'B', 'A']),
+        'dreamcast': ('extra.zip', ['R2', 'L2', 'Up', 'Down', 'Y', 'A', 'B']),
+        'mame2003':  ('extra.zip', ['R stick up + B', 'R stick left + Y', 'A', 'A', 'X', 'Select', 'A']),
+        'n64':       ('extra.z64', ['B', 'Y', 'Up', 'Down', 'L2', 'Y', 'B']),
+        'ps1':       ('extra.chd', ['B', 'Y', 'Up', 'Down', 'A', 'X', 'B']),
+        'psp':       ('extra.iso', ['B', 'Y', 'Up', 'Down', 'R', 'A', 'B']),
+    }
+    for system, (rom, _) in extra.items():
+        directory = root/system/('Added '+system)
+        directory.mkdir(parents=True)
+        (directory/rom).touch()
+    result = guides()
+    for system, (_, keys) in extra.items():
+        match, actions, tip = result['Added '+system]
+        assert not match and 'RetroPad' in tip
+        assert actions == ['Left stick X', *keys, 'Start'], (system, actions)
+    print('PASS games added without presets or artwork on all six cores')
+
+    # Our RetroArch uses the ROM stem for content remaps, even when the
+    # folder name has a preset of its own. A partial file replaces the
+    # shared one rather than inheriting the other buttons.
+    maps = root/'ControlRemaps/PCSX-ReARMed'
+    (maps/'Added ps1.rmp').write_text('input_player1_btn_r2 = "3"\n')
+    assert guides()['Added ps1'] == result['Added ps1']
+    remap = maps/'extra.rmp'
+    remap.write_text('input_player1_btn_r2 = "11"\ninput_player1_btn_b = "-1"\n')
+    custom = guides()['Added ps1']
+    assert not custom[0] and custom[1][1:3] == ['R', 'L2'] and custom[1][6] == 'Unassigned'
+    for invalid in ['input_player1_btn_a = "1"bad', 'input_player1_btn_a = "42"',
+                    'input_player1_btn_up = "2"\ninput_player1_btn_up = "3"',
+                    'input_player1_stk_l_x_plus = "19"', 'input_libretro_device_p1 = "0"',
+                    'input_remap_port_p1 = "1"', '#include "unknown.rmp"', 'x'*65537]:
+        remap.write_text(invalid+'\n')
+        invalid_guide = guides()['Added ps1']
+        assert not invalid_guide[0] and not any(invalid_guide[1]) and invalid_guide[2]
+    (maps/'games').mkdir()
+    path = root/'ps1/Added ps1/extra.chd'
+    for stem in ['CUSTOM~1', 'PCSX-ReARMed']:
+        path = path.rename(path.with_name(stem+'.chd'))
+        assert guides()['Added ps1'] == result['Added ps1']
+        (maps/'games'/(stem+'.rmp')).write_text('input_player1_btn_r2 = "3"\n')
+        assert guides()['Added ps1'][1][1] == 'Start'
+    print('PASS partial saves, unassigned buttons, invalid files and reserved game names')
