@@ -21,8 +21,13 @@ with tempfile.TemporaryDirectory() as tmp:
     }
     for game in racers:
         (src / (game + '.zip')).write_text(game)
-    for name in ['calspeed.z64', 'mk64.z64', 'sonicr.cdi', 'crazytaxi.chd', 'nested/fzerox.z64', 'Diddy Kong Racing.z64', 'daytona.cdi', 'Re-Volt (PS1).chd', 'namco51.zip', 'outrun.zip', 'random.zip']:
+    for name in ['calspeed.z64', 'mk64.z64', 'sonicr.cdi', 'crazytaxi.chd', 'nested/fzerox.z64', 'Diddy Kong Racing.z64', 'daytona.cdi', 'Re-Volt (PS1).chd', 'random.zip']:
         (src / name).write_bytes(b'game')
+    # A source folder can contain an older split collection alongside the new ZIPs.
+    for game in ('outrun', 'orunners', 'radr', 'chasehq', 'contcirc', 'dblaxle',
+                 'polepos', 'polepos2', 'polepos1', 'poleposa', 'poleps2a', 'poleps2b',
+                 'namco51', 'namco52', 'namco53', 'namco54', 'namco62'):
+        (src / (game + '.zip')).write_bytes(b'game')
     trial = {'offroad.zip': 'mame2003/Super Off Road', 'csprint.zip': 'mame2003/Championship Sprint',
              'spyhunt2.zip': 'mame2003/Spy Hunter II', 'wgp.zip': 'mame2003/World Grand Prix',
              'Wave Race 64.z64': 'n64/Wave Race 64', 'Hydro Thunder.z64': 'n64/Hydro Thunder (N64)'}
@@ -65,8 +70,14 @@ with tempfile.TemporaryDirectory() as tmp:
         assert (card / name).is_file(), name
     assert (card / 'ps1/Re-Volt (PS1)/Re-Volt (USA).chd').is_file()
     assert (card / 'ps1/Racing (A1 Games)' / racing).is_file()
-    for title in ('Pole Position', 'Pole Position II'):
-        assert (card / 'mame2003' / title / 'namco51.zip').is_file()
+    for core in ('fbneo', 'mame2003'):
+        folders = {p.name for p in (Path('GAMES') / core).iterdir() if p.is_dir() and not p.name.startswith('.')}
+        assert {p.name for p in (card / core).iterdir()} == folders
+        for title in folders:
+            assert len(list((card / core / title).glob('*.zip'))) == 1, title
+    for title, filename in [('Pole Position', 'polepos.zip'), ('Pole Position II', 'polepos2.zip')]:
+        assert (card / 'mame2003' / title / filename).is_file()
+    print('PASS one standalone ZIP per arcade game, no split companions or alternate sets')
     for name in ('random.zip', 'fzerox.z64', 'diddyracing.z64', 'daytona.cdi'):
         assert not list(card.rglob(name)), name
     empty = card / 'fbneo/Out Run (Rev B)/outrun.zip'

@@ -1,7 +1,8 @@
 # Supreme Runout changelog
 
-## Unreleased
+## 1.12
 
+- The arcade copier now uses one Full Non-Merged ZIP per game. Pole Position uses `polepos.zip` and Pole Position II uses `polepos2.zip`. Existing split sets still work with their companion files.
 - Precalibrated the wheel and pedals for Faster Than Speed and Maximum Speed on new images.
 - Extended the N64 memory and graphics optimizations to all games. N64 now requests 96 ms of audio buffering and can skip a draw when audio runs low.
 - Reduced draw calls in Excitebike 64 and other N64 games by grouping triangles that use the same color.
@@ -24,10 +25,9 @@
 - FinalBurn Neo now defaults to 16-bit video and skips individual draws when audio runs low. OutRunners and Rad Rally retain their existing frame pacing. Accelerated System 32 rendering for F1 Exhaust Note and Slip Stream and reduced CPU work in F1 Exhaust Note's wait loop.
 - Added Super Off Road, Championship Sprint, Spy Hunter II and World Grand Prix for testing. Enabled analog steering in World Grand Prix and sequential shifting in Spy Hunter II.
 - Added 46 N64 games, Jambo! Safari on NAOMI and two Atomiswave racers for cabinet testing. Added artwork, copier entries and Atomiswave BIOS import.
-
 - Added a sidebar with an icon for each core. Shift up or down to switch cores and turn the wheel to browse games. Both lists are alphabetical. RetroArch and Return to OutRun Supreme are under System.
 - The loading screen now shows how to exit and remap controls with animated cabinet buttons.
-- Enlarged the cover area from 642 × 586 to 1,000 × 752 pixels and rebuilt all 107 covers from the original scans.
+- Enlarged the cover area from 642 × 586 to 1,000 × 752 pixels and rebuilt the original 107 covers at the larger size.
 - Updated steering across all games with 0.60 center gain and a 2% wheel deadzone. Full lock and pedal response are unchanged.
 
 ## 1.11

@@ -11,6 +11,8 @@ These are the source trees used to build the Supreme Runout ARM cores, **with th
 
 These are unofficial derivatives. The arcade core retains the `MAME 2003 (0.78)` RetroArch settings key so existing controls and overrides load. Keep the matching core settings in `SYSTEM/config`, control remaps in `GAMES/ControlRemaps` and per-game overrides in `GAMES/GameOverrides`. No game archives are changed.
 
+For game ZIPs and version requirements, see [Arcade ROM sets](../README.md#arcade-games). The [compatibility notes](../BUILD.md#arcade-rom-compatibility) explain how to check the files inside each ZIP.
+
 ## Cross-compile on Linux
 
 Install GNU Make, a host C/C++ compiler, Perl, Python 3 and an ARM Linux hard-float toolchain (tested with GCC 8.3). Flycast Lite and Mupen64Plus-Next also need the cabinet development sysroot with Mali headers and `usr/lib/libmali.so`. Set `BOARD_SYSROOT` to its absolute path. Start in the repository root, using an empty work directory outside the checkout:

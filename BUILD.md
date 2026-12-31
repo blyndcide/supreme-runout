@@ -48,6 +48,12 @@ The launcher requests 96 ms of audio buffering through a temporary RetroArch con
 
 Each supplied N64 title has a fixed shader list in `runtime/system/Mupen64plus/shaders/`. The filename uses the ARM build’s `std::hash<std::string>` of the internal ROM title with trailing spaces removed. Cruis’n World, Cruis’n Exotica, Mario Kart 64 and Ridge Racer 64 ship with Mali-G31 binaries. For other games with a matching list, the cabinet compiles it on first launch and renames the completed temporary file into place. If saving fails, the compiled programs still work in memory. Keep shader storage enabled. Gameplay never extends a list, so new effects can still compile on first use. Never package desktop GL binaries, games, saves, BIOS files or cartridge caches. Update `runtime.sha256` after changing the runtime.
 
+### Arcade ROM compatibility
+
+Use one Full Non-Merged ZIP per game when testing the `fbneo` and `mame2003` folders. Match the contents to the pinned core’s ROM definitions. For MAME 2003 use [the 0.78 reference XML](https://github.com/libretro/mame2003-libretro/blob/6db8b53904ec210b09f998b9e2299d650c6d7614/metadata/mame2003.xml). For FBNeo use the arcade DAT generated from [1.0.0.03 build e1be567](https://github.com/libretro/FBNeo/tree/e1be567154d9257682073ab3c83c8869659a6736). Check the size and CRC32 of each ROM inside the ZIP, plus SHA-1 where supplied. ZIP compression and timestamps can change the archive hash.
+
+Test each ZIP in its own game folder without parent or sibling ZIPs. The MAME core still supports older split Pole Position sets through `polepos1.zip`, but the copier only installs `polepos.zip` and `polepos2.zip` in their respective folders.
+
 ## Build the SD image
 
 On Linux, install Git, GNU Make, Python 3.11+, util-linux (`sfdisk`, packaged as `fdisk` on Debian), mtools, dosfstools, fakeroot and e2fsprogs 1.47+. Use a filesystem that supports sparse files and hard links, such as ext4. No SD card, mounts or root access needed.
@@ -68,7 +74,7 @@ The image builder assembles prebuilt ARM binaries. To update the runtime, stage 
 
 For a separate test output, `make compact` uses the same layout and writes `build/supreme-runout-compact.img`. For the older 28,000 MiB layout on cards of at least 32 GB, `make fixed` writes `build/supreme-runout-fixed.img` without automatic expansion.
 
-The 1,540 MiB image targets 2 GB through 512 GB cards. Flashing erases the card. Verify the flash and optionally add up to about 487 MiB of games before the first boot. Safely eject the card and insert it with the cabinet off. Keep power on during setup. Wait for the selector or follow the restart message. Power off before moving the card back to the PC to add more games. If setup pauses, check the card and back up any files before attempting repairs.
+The 1,540 MiB image targets 2 GB through 512 GB cards. Flashing erases the card. Verify the flash and optionally add up to about 488 MiB of games before the first boot. Safely eject the card and insert it with the cabinet off. Keep power on during setup. Wait for the selector or follow the restart message. Power off before moving the card back to the PC to add more games. If setup pauses, check the card and back up any files before attempting repairs.
 
 Only the compact build includes `GAMES/INSERT IN CABINET TO EXPAND STORAGE.txt`. Deleting it has no effect on expansion. After setup, the first writable mount removes the notice if it still matches the copy on SYSTEM. User edits are preserved.
 

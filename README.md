@@ -4,12 +4,12 @@ Play arcade and console racing games on the **Arcade1Up OutRun Supreme** with th
 
 **No permanent cabinet changes.** Supreme Runout keeps your saves and settings on the SD card. It temporarily unmounts the stock settings volume to free RAM on supported cabinets and restores it before returning to the stock menu. To boot the original software, power off, remove the card and power back on.
 
-[Quick start](#quick-start) · [RetroArch controls](#to-customise-a-games-controls) · [Changelog](CHANGELOG.md)
+[Quick start](#quick-start) · [Arcade ROM sets](#arcade-games) · [RetroArch controls](#remap-controls) · [Changelog](CHANGELOG.md)
 
 ## Quick start
 
-1. **[Download the SD card image](https://github.com/blyndcide/supreme-runout/releases/download/v1.10/supreme-runout.img.zip)** or [build it yourself](BUILD.md). **Flashing erases the card.** Back up anything you want to keep. Extract the ZIP, then flash `supreme-runout.img` to a 2 GB to 512 GB card with [balenaEtcher](https://etcher.balena.io/). Verify the write. If Windows asks to format `SYSTEM`, **cancel**.
-2. **Let the cabinet expand the card.** `GAMES` starts with about 487 MiB free. You can add games that fit now. Safely eject the card, insert it with the cabinet off and power on. The cabinet expands `GAMES` to use the remaining space and keeps any games you added. Leave it on until setup finishes. Restart only if prompted.
+1. **[Download the SD card image](https://github.com/blyndcide/supreme-runout/releases/download/v1.12/supreme-runout.img.zip)** or [build it yourself](BUILD.md). **Flashing erases the card.** Back up anything you want to keep. Extract the ZIP, then flash `supreme-runout.img` to a 2 GB to 512 GB card with [balenaEtcher](https://etcher.balena.io/). Verify the write. If Windows asks to format `SYSTEM`, **cancel**.
+2. **Let the cabinet expand the card.** `GAMES` starts with about 488 MiB free. You can add games that fit now. Safely eject the card, insert it with the cabinet off and power on. The cabinet expands `GAMES` to use the remaining space and keeps any games you added. Leave it on until setup finishes. Restart only if prompted.
 3. **Add your games.** Once the selector appears, power off before moving the card back to your computer. Open `GAMES` and put each ROM in its matching folder. The game folders are already there.
 4. **Play.** Safely eject the card and insert it with the cabinet powered off. Move the **shifter** up or down to choose a core. Turn the **wheel** to choose a game, then press **Start** or step on the gas.
 
@@ -24,7 +24,7 @@ GAMES/
         └── mk64.z64
 ```
 
-The menu finds games automatically. The folder name is the display title. Cover art is optional: use `cover.jpg`, `cover.jpeg` or `cover.png`.
+The menu finds games automatically. The folder name is the display title. For optional cover art, use `cover.jpg`, `cover.jpeg` or `cover.png`.
 
 ## Attract mode
 
@@ -46,7 +46,7 @@ You can add these files at any time. On every startup, the cabinet copies missin
 | `GAMES/bios/awbios.zip` | Atomiswave BIOS for Faster Than Speed and Maximum Speed. |
 | `GAMES/bios/dc_boot.bin` | **Required for Sonic R.** Optional for most other Dreamcast games, but recommended for best compatibility. Without this file, Flycast Lite uses its built-in ReIOS replacement. |
 
-## To customise a games controls
+## Remap controls
 
 1. During a game, hold **Yellow Music** and press **Start** to open the **Quick Menu**.
 2. Choose **Controls → Port 1 Controls** and change the assignments.
@@ -118,13 +118,23 @@ See [games.json](GAMES/games.json) for the full list of preconfigured games and 
 
 ### Arcade games
 
-On Linux, run `sh copy-games.sh` from the GAMES drive. Enter the folder containing your ZIPs and review the list before copying. Keep each arcade set zipped with its original filename.
+For `mame2003` and `fbneo`, use **Full Non-Merged** sets. Each game needs just **one ZIP**. Keep its original filename and place it in the matching game folder on `GAMES`.
+
+| ROM set | Example paths on GAMES |
+|---|---|
+| MAME 2003 (MAME 0.78) | `mame2003/Pole Position/polepos.zip`<br>`mame2003/Pole Position II/polepos2.zip` |
+| FinalBurn Neo 1.0.0.03 ([build e1be567](https://github.com/libretro/FBNeo/tree/e1be567154d9257682073ab3c83c8869659a6736)) | `fbneo/Out Run (Rev B)/outrun.zip`<br>`fbneo/OutRunners (World)/orunners.zip` |
+
+**If a game won’t start**, check the set version and folder above. Different sets can use the same ZIP name. Renaming a ZIP won’t change the files inside. Back up and move the old ZIPs out of that game’s folder before trying a replacement.
+
+If your games already work, keep their ZIPs together. Older split sets can depend on companion files.
+
+On Linux, run `sh copy-games.sh` from the GAMES drive. Put the ZIPs in one source folder and review the list before copying. The script skips existing nonempty files. See [the copy list](GAMES/copy-games.sh) for all supported filenames.
 
 Press **left orange** to insert a coin. On two-speed games, push the shifter up for low and pull down for high. F1 Exhaust Note and OutRunners use separate downshift and upshift inputs. The **red shifter button** activates boost in Super Hang-On, Full Throttle and Super Chase, and sounds the horn in Big Run.
 
 - **Crazy Taxi (NAOMI):** Put the unmodified split set `crzytaxi.zip` in `dreamcast/Crazy Taxi (NAOMI)/` and `naomi.zip` in `bios/` on GAMES. Keep both zipped. For Dreamcast, use `dreamcast/Crazy Taxi/crazytaxi.chd` instead.
 - **Double Axle** — In the pre-race shop, turn the wheel to **NITRO** and press **Start** to buy a charge for $3,000. Select **EXIT** and press **Start**. During the race, press the **red shifter button** to use it. Use one unmodified `dblaxle.zip` in `mame2003/Double Axle/`. The older 0.78 set can lack some sounds.
-- **Pole Position I and II:** For split sets, keep `polepos1.zip` beside the selected game ZIP.
 
 ## Custom work
 
@@ -136,7 +146,7 @@ A patch to RetroArch's Mali video driver lets you set the framebuffer resolution
 
 **Flycast Lite** is a custom [Flycast](https://github.com/libretro/flycast/tree/8e4fa54) build compiled to use less memory than current releases. It adds support for MIL-CD images converted from CDI to CHD.
 
-[Modified core sources and build instructions](sources/README.md) are included for FinalBurn Neo, the MAME 2003 derivative and Flycast Lite.
+[Modified core sources and build instructions](sources/README.md) are included for FinalBurn Neo, the MAME 2003 derivative, Mupen64Plus-Next and Flycast Lite.
 
 ## Credits
 

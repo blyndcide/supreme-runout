@@ -154,7 +154,7 @@ files() {
     # PSP
     copy 'burnout.iso' 'psp/Burnout Legends'
 
-    # FinalBurn Neo
+    # FinalBurn Neo 1.0.0.03 (e1be567), Full Non-Merged
     copy 'bigrun.zip' 'fbneo/Big Run'
     copy 'f1en.zip' 'fbneo/F1 Exhaust Note'
     copy 'fullthrl.zip' 'fbneo/Full Throttle'
@@ -170,7 +170,7 @@ files() {
     copy 'orunners.zip' 'fbneo/OutRunners (World)'
     copy 'radr.zip' 'fbneo/Rad Rally (World)'
 
-    # MAME 2003
+    # MAME 2003 (0.78), Full Non-Merged
     copy 'wgp.zip' 'mame2003/World Grand Prix'
     copy 'spyhunt2.zip' 'mame2003/Spy Hunter II'
     copy 'csprint.zip' 'mame2003/Championship Sprint'
@@ -180,28 +180,8 @@ files() {
     copy 'chasehq.zip' 'mame2003/Chase H.Q'
     copy 'contcirc.zip' 'mame2003/Continental Circus'
     copy 'dblaxle.zip' 'mame2003/Double Axle'
-    copy 'namco51.zip' 'mame2003/Pole Position'
-    copy 'namco52.zip' 'mame2003/Pole Position'
-    copy 'namco53.zip' 'mame2003/Pole Position'
-    copy 'namco54.zip' 'mame2003/Pole Position'
-    copy 'namco62.zip' 'mame2003/Pole Position'
     copy 'polepos.zip' 'mame2003/Pole Position'
-    copy 'polepos1.zip' 'mame2003/Pole Position'
-    copy 'polepos2.zip' 'mame2003/Pole Position'
-    copy 'poleposa.zip' 'mame2003/Pole Position'
-    copy 'poleps2a.zip' 'mame2003/Pole Position'
-    copy 'poleps2b.zip' 'mame2003/Pole Position'
-    copy 'namco51.zip' 'mame2003/Pole Position II'
-    copy 'namco52.zip' 'mame2003/Pole Position II'
-    copy 'namco53.zip' 'mame2003/Pole Position II'
-    copy 'namco54.zip' 'mame2003/Pole Position II'
-    copy 'namco62.zip' 'mame2003/Pole Position II'
-    copy 'polepos.zip' 'mame2003/Pole Position II'
-    copy 'polepos1.zip' 'mame2003/Pole Position II'
     copy 'polepos2.zip' 'mame2003/Pole Position II'
-    copy 'poleposa.zip' 'mame2003/Pole Position II'
-    copy 'poleps2a.zip' 'mame2003/Pole Position II'
-    copy 'poleps2b.zip' 'mame2003/Pole Position II'
 }
 
 copy() {
