@@ -153,7 +153,7 @@ int main() {
     u8 chip[3 * block] = {};
     chip[block + 5] = 42;
     memset(chip + 2 * block, 0xff, block);
-    for (bool cache : {false, true}) {
+    for (RomCache cache : {RomCache::None, RomCache::CrazyTaxi, RomCache::FasterThanSpeed}) {
         SparseCart<Board> cart(cache);
         auto& loader = cart.storage;
         assert(loader.reserve(6 * block));
@@ -168,13 +168,66 @@ int main() {
         cart.RomPtr[0] = 9;
         assert(cart.RomPtr[3 * block] == 255 && cart.RomPtr[5 * block] == 255);
     }
+
+    // Use synthetic adjacent data on both sides of the cached interval.
+    // An absent cache is built once, a valid one stays in place, and a
+    // corrupted file of the correct length must be replaced before mapping.
+    auto load = [&](RomCache mode, u32 size, u32 begin, u32 end, const char *path) {
+        setenv("NAOMI_BOOT_CACHE", path, 1);
+        unsetenv("NAOMI_COLD_CACHE");
+        SparseCart<Board> cart(mode);
+        auto& loader = cart.storage;
+        assert(loader.reserve(size));
+        memset(chip, 11, block);
+        memset(chip + block, 22, block);
+        ArchiveFile first{chip, 2 * block};
+        assert(loader.loadChip(first, begin - block, 2 * block));
+        memset(chip, 33, block);
+        memset(chip + block, 44, block);
+        ArchiveFile last{chip, 2 * block};
+        assert(loader.loadChip(last, end - block, 2 * block));
+        assert(loader.finish());
+        assert(cart.RomPtr[begin - 1] == 11 && cart.RomPtr[begin] == 22);
+        assert(cart.RomPtr[end - 1] == 33 && cart.RomPtr[end] == 44);
+        assert(cart.RomPtr[begin + block] == 255);
+        cart.RomPtr[begin] = 99;
+    };
+    constexpr u32 mib = 1U << 20;
+    auto run = [&](const char *file) {
+        load(RomCache::FasterThanSpeed, 144*mib, 16*mib, 48*mib, file);
+    };
+    auto check = [&](const char *file) {
+        struct stat st{};
+        int fd = open(file, O_RDONLY);
+        assert(fd >= 0 && !fstat(fd, &st) && st.st_size == 2 * block);
+        assert(read(fd, chip, 2 * block) == 2 * block);
+        close(fd);
+        for (u32 i = 0; i < 2 * block; ++i)
+            assert(chip[i] == (i < block ? 22 : 33));
+        return st.st_ino;
+    };
+    run("speed");
+    auto inode = check("speed");
+    run("speed");
+    assert(check("speed") == inode);
+    int fd = open("speed", O_WRONLY);
+    assert(fd >= 0 && write(fd, "!", 1) == 1);
+    close(fd);
+    run("speed");
+    assert(check("speed") != inode);
+    run("missing/speed");
+    load(RomCache::None, 144*mib, 16*mib, 48*mib, "unused");
+    load(RomCache::FasterThanSpeed, 136*mib, 16*mib, 48*mib, "unused");
+    assert(access("unused", F_OK) == -1);
+    load(RomCache::CrazyTaxi, 136*mib, 4*mib, 88*mib, "taxi");
+    check("taxi");
 }
 '''
 with tempfile.TemporaryDirectory() as tmp:
     exe = Path(tmp) / 'flycast'
     sp.run([*shlex.split(os.environ.get('CXX', 'c++')), '-std=c++11', '-x', 'c++',
             '-', '-o', exe], input=test, text=True, check=True)
-    sp.run([exe], check=True)
+    sp.run([exe], cwd=tmp, check=True)
 print('PASS Sonic R steering strength, direction, timing, centering and full lock')
 print('PASS Toy Racer and Vanishing Point display strips')
 print('PASS Flycast presets, audio feedback recovery and sparse cartridge layout')

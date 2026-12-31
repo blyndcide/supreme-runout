@@ -69,11 +69,14 @@ with tempfile.TemporaryDirectory() as tmp:
     for archive, title in extras.items():
         path = f'dreamcast/{title}/{archive}'
         assert (card / path).is_file()
-        assert launch(path)[:3] == [pool, '', '']
+        expected = str(lite / 'ftspeed-boot.v1') if archive == 'ftspeed.zip' else ''
+        assert launch(path)[:3] == [pool, expected, '']
         remap = Path('GAMES/ControlRemaps/FlycastLite') / (Path(archive).stem + '.rmp')
         assert 'input_player1_btn_b = "2"' in remap.read_text()
     (card / 'dreamcast/other.chd').touch()
     assert launch('dreamcast/other.chd')[:3] == [pool, '', '']
+    (card / 'dreamcast/ftspeed.zip').touch()
+    assert launch('dreamcast/ftspeed.zip')[:3] == [pool, '', '']
 cache = Path('runtime/flycast-lite/shader-pool')
 assert set(cache.iterdir()) == {cache / f'program-{i}.bin' for i in range(43)}
 print('PASS NAOMI import, shared shader pool, launch and cache isolation')

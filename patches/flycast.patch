@@ -99,10 +99,10 @@ index 86ba3ed..497adc8 100644
  #endif
  
 diff --git a/core/hw/naomi/naomi_cart.cpp b/core/hw/naomi/naomi_cart.cpp
-index 1852ede..37a7def 100644
+index 1852ede..89091f9 100644
 --- a/core/hw/naomi/naomi_cart.cpp
 +++ b/core/hw/naomi/naomi_cart.cpp
-@@ -180,6 +180,234 @@ error:
+@@ -180,6 +180,244 @@ error:
  	return false;
  }
  
@@ -110,6 +110,8 @@ index 1852ede..37a7def 100644
 +#include <sys/syscall.h>
 +#include <sys/vfs.h>
 +#include <sys/stat.h>
++
++enum class RomCache { None, CrazyTaxi, FasterThanSpeed };
 +
 +// Private mappings preserve the normal linear ROM view (including DMA across
 +// boundaries). Only the ZIP loader needs to know about the sparse layout.
@@ -123,10 +125,10 @@ index 1852ede..37a7def 100644
 +    std::unique_ptr<u8[]> scratch;
 +
 +
-+    // Keep the original boot-heavy mapping separate. In the optional second
-+    // file, back only two regions not observed after startup in route traces.
-+    // These are still readable via MAP_PRIVATE if another scene needs them.
-+    static constexpr u32 coldStart = 4U << 20, coldEnd = 88U << 20;
++    // Crazy Taxi has a boot cache and two late ranges in a second file.
++    // Faster Than Speed uses just one range. All mappings stay readable
++    // across boundaries and private writes never change the backing file.
++    u32 coldStart = 4U << 20, coldEnd = 88U << 20, expectedSize = 136U << 20;
 +    static constexpr u32 extraEnd = 118U << 20;
 +    bool cold[extraEnd / block] = {};
 +    bool extraTried = false;
@@ -150,7 +152,7 @@ index 1852ede..37a7def 100644
 +    }
 +
 +    void backData(const char *path, const char *kind) {
-+        if (!path || !*path || RomSize != (136U << 20)) return;
++        if (!path || !*path || RomSize != expectedSize) return;
 +        u32 bytes = 0;
 +        for (bool x : cold) if (x) bytes += block;
 +        if (!bytes) return;
@@ -167,7 +169,7 @@ index 1852ede..37a7def 100644
 +                lseek(fd, 0, SEEK_SET) != 0 || !transfer(fd, false) ||
 +                rename(tmp.c_str(), path) != 0) {
 +                if (fd >= 0) { close(fd); unlink(tmp.c_str()); }
-+                WARN_LOG(NAOMI, "Taxi %s: fallback to RAM", kind);
++                WARN_LOG(NAOMI, "Cartridge %s: fallback to RAM", kind);
 +                return;
 +            }
 +        }
@@ -181,14 +183,14 @@ index 1852ede..37a7def 100644
 +            // aborts this load rather than exposing an incomplete cartridge.
 +            if (mmap(RomPtr + first * block, len, PROT_READ | PROT_WRITE,
 +                     MAP_PRIVATE | MAP_FIXED, fd, off) == MAP_FAILED) {
-+                ERROR_LOG(NAOMI, "Taxi %s: remap failed, aborting load", kind);
++                ERROR_LOG(NAOMI, "Cartridge %s: remap failed, aborting load", kind);
 +                cacheError = true;
 +                break;
 +            }
 +            off += len;
 +        }
 +        close(fd);
-+        if (!cacheError) NOTICE_LOG(NAOMI, "Taxi %s: %s bytes=%u", kind, reuse ? "reused" : "created", off);
++        if (!cacheError) NOTICE_LOG(NAOMI, "Cartridge %s: %s bytes=%u", kind, reuse ? "reused" : "created", off);
 +    }
 +    bool cacheError = false;
 +
@@ -228,8 +230,16 @@ index 1852ede..37a7def 100644
 +    }
 +
 +public:
-+    SparseRom(u8 *&rom, u32 &size, bool taxi)
-+        : RomPtr(rom), RomSize(size), extraTried(!taxi), cacheTried(!taxi) {}
++    SparseRom(u8 *&rom, u32 &size, RomCache cache)
++        : RomPtr(rom), RomSize(size), extraTried(cache != RomCache::CrazyTaxi),
++          cacheTried(cache == RomCache::None)
++    {
++        if (cache == RomCache::FasterThanSpeed) {
++            coldStart = 16U << 20;
++            coldEnd = 48U << 20;
++            expectedSize = 144U << 20;
++        }
++    }
 +    SparseRom(const SparseRom&) = delete;
 +    SparseRom& operator=(const SparseRom&) = delete;
 +    ~SparseRom()
@@ -297,9 +307,9 @@ index 1852ede..37a7def 100644
 +                }
 +                ++zeroCount; // untouched anonymous memory already reads zero
 +            } else {
-+                if ((cursor >= coldStart && cursor < coldEnd) ||
-+                    (cursor >= (102U << 20) && cursor < (112U << 20)) ||
-+                    (cursor >= (115U << 20) && cursor < extraEnd))
++                if ((!cacheTried && cursor >= coldStart && cursor < coldEnd) ||
++                    (!extraTried && ((cursor >= (102U << 20) && cursor < (112U << 20)) ||
++                                     (cursor >= (115U << 20) && cursor < extraEnd))))
 +                    cold[cursor / block] = true;
 +                memcpy(RomPtr + cursor, buf, block);
 +            }
@@ -329,15 +339,15 @@ index 1852ede..37a7def 100644
 +{
 +public:
 +    SparseRom storage;
-+    explicit SparseCart(bool taxi = false)
-+        : Board(0), storage(this->RomPtr, this->RomSize, taxi) {}
++    explicit SparseCart(RomCache cache)
++        : Board(0), storage(this->RomPtr, this->RomSize, cache) {}
 +};
 +#endif
 +
  static bool naomi_cart_LoadZip(const char *filename)
  {
  	char game_name[128];
-@@ -248,18 +476,37 @@ static bool naomi_cart_LoadZip(const char *filename)
+@@ -248,18 +486,39 @@ static bool naomi_cart_LoadZip(const char *filename)
  	}
  	bios_loaded = true;
  
@@ -352,7 +362,8 @@ index 1852ede..37a7def 100644
  	case M2:
 +#ifdef __linux__
 +        if ((!strcmp(game->name, "crzytaxi") || !strcmp(game->name, "jambo")) && !stricmp(path_get_extension(filename), "zip")) {
-+            auto *cart = new SparseCart<M2Cartridge>(!strcmp(game->name, "crzytaxi"));
++            auto mode = !strcmp(game->name, "crzytaxi") ? RomCache::CrazyTaxi : RomCache::None;
++            auto *cart = new SparseCart<M2Cartridge>(mode);
 +            CurrentCartridge = cart;
 +            sparse = &cart->storage;
 +            break;
@@ -366,7 +377,8 @@ index 1852ede..37a7def 100644
  	case AW:
 +#ifdef __linux__
 +        if ((!strcmp(game->name, "ftspeed") || !strcmp(game->name, "maxspeed")) && !stricmp(path_get_extension(filename), "zip")) {
-+            auto *cart = new SparseCart<AWCartridge>();
++            auto mode = !strcmp(game->name, "ftspeed") ? RomCache::FasterThanSpeed : RomCache::None;
++            auto *cart = new SparseCart<AWCartridge>(mode);
 +            CurrentCartridge = cart;
 +            sparse = &cart->storage;
 +            break;
@@ -375,7 +387,7 @@ index 1852ede..37a7def 100644
  		CurrentCartridge = new AWCartridge(game->size);
  		break;
  	case GD:
-@@ -273,6 +520,12 @@ static bool naomi_cart_LoadZip(const char *filename)
+@@ -273,6 +532,12 @@ static bool naomi_cart_LoadZip(const char *filename)
  		die("Unsupported cartridge type");
  		break;
  	}
@@ -388,7 +400,7 @@ index 1852ede..37a7def 100644
  	CurrentCartridge->SetKey(game->key);
  	naomi_game_inputs = game->inputs;
  
-@@ -280,6 +533,10 @@ static bool naomi_cart_LoadZip(const char *filename)
+@@ -280,6 +545,10 @@ static bool naomi_cart_LoadZip(const char *filename)
  	{
  		u32 len = game->blobs[romid].length;
  
@@ -399,7 +411,7 @@ index 1852ede..37a7def 100644
  		if (game->blobs[romid].blob_type == Copy)
  		{
  			u8 *dst = (u8 *)CurrentCartridge->GetPtr(game->blobs[romid].offset, len);
-@@ -306,6 +563,17 @@ static bool naomi_cart_LoadZip(const char *filename)
+@@ -306,6 +575,17 @@ static bool naomi_cart_LoadZip(const char *filename)
  				else
  				   continue;
  			}
@@ -417,7 +429,7 @@ index 1852ede..37a7def 100644
  			if (game->blobs[romid].blob_type == Normal)
  			{
  				u8 *dst = (u8 *)CurrentCartridge->GetPtr(game->blobs[romid].offset, len);
-@@ -359,6 +627,10 @@ static bool naomi_cart_LoadZip(const char *filename)
+@@ -359,6 +639,10 @@ static bool naomi_cart_LoadZip(const char *filename)
  			delete file;
  		}
  	}
@@ -428,7 +440,7 @@ index 1852ede..37a7def 100644
  	if (naomi_default_eeprom == NULL && game->eeprom_dump != NULL)
  		naomi_default_eeprom = game->eeprom_dump;
  	game_rotation = game->rotation_flag;
-@@ -697,9 +969,10 @@ bool naomi_cart_SelectFile()
+@@ -697,9 +981,10 @@ bool naomi_cart_SelectFile()
  
  Cartridge::Cartridge(u32 size)
  {

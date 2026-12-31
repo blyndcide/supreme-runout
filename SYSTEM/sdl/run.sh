@@ -54,6 +54,8 @@ if [ "$core" = flycast-lite ]; then
         printf '\nvideo_fullscreen_x = "1280"\nvideo_fullscreen_y = "1024"\n' &&
         printf 'global_core_options = "true"\ngame_specific_options = "false"\ncore_options_path = "%s"\n' "$opt"
       } > "$cfg"; then extra=$cfg; fi
+  elif [ "$rom" = "$M/roms/dreamcast/Faster Than Speed (Atomiswave)/ftspeed.zip" ]; then
+    export NAOMI_BOOT_CACHE="$L/ftspeed-boot.v1"
   fi
 fi
 [ -z "$extra" ] || set -- "$@" --appendconfig "$extra"

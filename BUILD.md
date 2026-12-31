@@ -22,7 +22,11 @@ Flycast Lite preloads the same 43 shaders for Dreamcast, NAOMI and Atomiswave. A
 
 The pool is read-only. Flycast ignores legacy `*-v2.keys` files and never saves shader discoveries or binaries. It compiles missing or incompatible programs in memory at startup. Faster Than Speed also compiles six known race effects in RAM during warmup. An effect outside the fixed set can still require compilation in memory during play.
 
-Faster Than Speed and Maximum Speed use the same sparse ZIP loader as NAOMI Crazy Taxi and Jambo! Safari. The loader maps repeated 64 KiB blocks of erased flash to one private copy-on-write backing block. The original cartridge addresses and contents are preserved. Only Crazy Taxi uses the separate boot and cold caches.
+Faster Than Speed and Maximum Speed use the same sparse ZIP loader as NAOMI Crazy Taxi and Jambo! Safari. The loader maps repeated 64 KiB blocks of erased flash to one private copy-on-write backing block. The original cartridge addresses and contents are preserved.
+
+Two presets also let Linux reclaim cartridge pages under memory pressure. Crazy Taxi uses `taxi-boot.v1` and `taxi-cold.v1`. Faster Than Speed uses `ftspeed-boot.v1` for up to 32 MiB of data from offsets 16 through 48 MiB (end exclusive). All three files live in `/mnt/flycast-lite/` on the SD card. Creating a file takes extra time on the first launch. On later launches the loader checks every byte against the current ZIP before mapping it. If the cache cannot be created or verified, the loader keeps the data in RAM.
+
+These files contain data from the owner's game. Keep them private and out of distributed images. They can be regenerated from the ZIP. The 43 shared shaders remain read-only.
 
 The Flycast Lite `auto` frame skipping setting uses RetroArch audio feedback. Below 33% full or on an underrun warning, the GLES renderer can omit one display frame. It never skips two consecutive display frames or a render-to-texture pass. If feedback is unavailable it draws normally. The `4wheelthunder`, `f1wrld`, `f355`, `ftspeed`, `sprally` and `tokyo2` presets enable this setting and request 96 ms of audio buffering. Hydro Thunder keeps its normal frame pacing and uses per-triangle transparency sorting.
 
