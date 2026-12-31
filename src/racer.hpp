@@ -590,8 +590,11 @@ static void meters(const Panel &p) {
         controlIcon(i, 68, y);
         type(controls::names[i], 114, y, 29, 198, white, Left);
         box(302, y - 10, 762, 20, rule);
-        int end = 302 + (p.axes[i] + 32768) * 761 / 65535;
         if (p.connected) {
+            // Cabinet SDL reports a signed 16-bit wheel and 8-bit pedals.
+            // Scale only the pointer so the number still shows the raw input.
+            int end = 302 + (i == 0 ? (p.axes[i] + 32768) * 761 / 65535
+                                    : clamp(p.axes[i], 0, 255) * 761 / 255);
             if (i == 0) box(682, y - 22, 2, 44, white);
             box(end - 6, y - 18, 12, 36, i == 2 ? red : cyan);
         }

@@ -201,7 +201,7 @@ int main(int argc, char **argv) {
     fonts[21] = font;
     auto &selected = games[groups[current].index()];
     if (mode == "--inputs-preview") {
-        meters({{5231, 16000, -32768}, SDL_HAT_LEFT, 2, true});
+        meters({{5231, 192, 0}, SDL_HAT_LEFT, 2, true});
         return SDL_SaveBMP(page, "inputs.bmp") != 0;
     }
     if (mode == "--boot-preview") {

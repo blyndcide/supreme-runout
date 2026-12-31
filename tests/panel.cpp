@@ -67,6 +67,24 @@ static void checkShortcuts(SDL_Renderer *renderer, SDL_Texture *tex, SDL_Surface
     }
     cout << "PASS aligned shortcut icons, matching Music buttons and texture updates on every frame" << endl;
 }
+static void checkMeters() {
+    // Sample the pointer above the bar, away from the wheel's center line.
+    auto pointer = [](int row, unsigned color) {
+        const auto pixels = static_cast<Uint32 *>(page->pixels) + (329 + 105 * row - 14) * (page->pitch / 4);
+        for (int x = 296; x < 1070; ++x)
+            if ((pixels[x] & 0xffffff) == color) return x + 6;
+        return -1;
+    };
+    meters({{-32768, 0, 255}, 0, 0, true});
+    assert(pointer(0, cyan) == 302 && pointer(1, cyan) == 302 && pointer(2, red) == 1063);
+    meters({{0, 127, 128}, 0, 0, true});
+    assert(pointer(0, cyan) == 682 && pointer(1, cyan) == 681 && pointer(2, red) == 683);
+    meters({{32767, 255, 0}, 0, 0, true});
+    assert(pointer(0, cyan) == 1063 && pointer(1, cyan) == 1063 && pointer(2, red) == 302);
+    meters({});
+    assert(pointer(0, cyan) == -1 && pointer(1, cyan) == -1 && pointer(2, red) == -1);
+    cout << "PASS wheel and pedal pointer ranges, midpoint and disconnected controller" << endl;
+}
 static void checkArt() {
     auto accepts = [](const Uint8 *p, int n) {
         SDL_RWops *stream = SDL_RWFromConstMem(p, n);
@@ -96,6 +114,7 @@ int main(int argc, char **argv) {
     checkArt();
     auto surface = []() { return SDL_CreateRGBSurface(0, 1280, 1024, 32, 0xff0000, 0xff00, 0xff, 0xff000000); };
     page = surface();
+    checkMeters();
     auto output = surface();
     auto r = SDL_CreateSoftwareRenderer(output);
     assert(r);
