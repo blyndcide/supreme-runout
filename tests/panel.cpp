@@ -24,6 +24,20 @@ static Uint32 push(Uint32, void *arg) {
 static void queue(initializer_list<Press> events) {
     for (auto e : events) assert(SDL_AddTimer(e.delay, push, new Press(e)) != 0);
 }
+// Measure the rendered title independently of the rail and navigation row.
+static void checkTitle() {
+    int left = 1256, right = 229;
+    for (int y = 845; y < 905; ++y) {
+        const auto row = static_cast<Uint32 *>(page->pixels) + y * (page->pitch / 4);
+        for (int x = 230; x < 1256; ++x) {
+            if ((row[x] & 0xffffff) == ink) continue;
+            left = min(left, x);
+            right = max(right, x);
+        }
+    }
+    // The italic font leaves slightly different margins on either side.
+    assert(left <= right && abs(left + right - 2 * 743) <= 16);
+}
 // Check both columns over the entire shortcut animation, including
 // frames when the two button faces have different press states.
 static void checkShortcuts(SDL_Renderer *renderer, SDL_Texture *tex, SDL_Surface *output) {
@@ -94,9 +108,10 @@ int main(int argc, char **argv) {
     for (size_t i = 0; i < games.size(); ++i) {
         selectGame(i);
         auto start = clock();
-        draw(i % 2, argv[1]);
+        draw(i % 2);
         ticks.push_back(int(1000000.0 * (clock() - start) / CLOCKS_PER_SEC));
         if (games[i].rom.empty()) continue;
+        checkTitle();
         SDL_Surface *cover = coverImage(games[i].art);
         assert(cover && cover->w && cover->h);
         SDL_FreeSurface(cover);
@@ -108,7 +123,7 @@ int main(int argc, char **argv) {
         if (i == 0) checkShortcuts(r, tex, output);
     }
     sort(ticks.begin(), ticks.end());
-    cout << "PASS ARM render " << games.size() - 2 << " games with guides and both system entries. "
+    cout << "PASS ARM render " << games.size() - 2 << " centered titles, guides and both system entries. "
          << "QEMU draw CPU us median " << ticks[ticks.size() / 2] << " p95 " << ticks[ticks.size() * 95 / 100]
          << endl;
     for (const auto &p : platforms) {

@@ -118,6 +118,10 @@ with tempfile.TemporaryDirectory() as tmp:
     print('PASS Jambo red and shifter rope contacts')
     keys = maple[maple.index('enum NAOMI_KEYS'):maple.index('enum AWAVE_KEYS')]
     handler = core[core.index('struct CabinetTestKeys'):core.index('static CabinetTestKeys cabinetKeys')]
+    camera = core[core.index('struct TaxiCamera'):core.index('static TaxiCamera taxiCamera')]
+    assert 'taxiDisc = !strcasecmp(g_base_name, "crazytaxi.chd")' in core
+    assert 'if (port == 2 && taxiDisc)' in core
+    assert 'ret |= taxiCamera.poll(input_cb(0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_R3))' in core
     test = r'''
 #include "libretro.h"
 #include <cassert>
@@ -125,11 +129,22 @@ with tempfile.TemporaryDirectory() as tmp:
 using u32 = uint32_t;
 static long long now;
 static long long cabinetMicros() { return now; }
-''' + keys + handler + r'''
+''' + keys + handler + camera + r'''
 int main() {
     const int right = 1 << RETRO_DEVICE_ID_JOYPAD_B;
     const int brake = 1 << RETRO_DEVICE_ID_JOYPAD_L2;
     const int start = 1 << RETRO_DEVICE_ID_JOYPAD_START;
+    // Controller C needs Start plus Dreamcast B, Y, A. The lever and
+    // right orange still send their own gear inputs on controller A.
+    TaxiCamera view;
+    for (int cycle = 0; cycle < 2; ++cycle) {
+        for (int key : {RETRO_DEVICE_ID_JOYPAD_A, RETRO_DEVICE_ID_JOYPAD_X, RETRO_DEVICE_ID_JOYPAD_B}) {
+            assert(view.poll(false) == 0);
+            for (int held = 0; held < 120; ++held)
+                assert(view.poll(true) == (start | (1 << key)));
+            assert(view.poll(false) == 0);
+        }
+    }
     for (int left : {1 << RETRO_DEVICE_ID_JOYPAD_SELECT, 1 << RETRO_DEVICE_ID_JOYPAD_A}) {
         CabinetTestKeys keys;
         auto check = [&](int16_t pad, u32 special, int remaining = 0) {
@@ -165,3 +180,4 @@ int main() {
             '-', '-o', 'buttons'], cwd=tmp, input=test, text=True, check=True)
     sp.run(['./buttons'], cwd=tmp, check=True)
 print('PASS NAOMI repeated Service presses, Test timing and normal inputs')
+print('PASS Dreamcast Crazy Taxi controller C camera cycle, hold and release')

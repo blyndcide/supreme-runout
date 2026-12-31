@@ -88,7 +88,7 @@ In **Toy Story Racer**, press **red (Triangle)** for New Game, then tap **gas (X
 
 **Road Rash 64** — Push the **shifter up** to kick. Tap **down** to punch or hold **down** to swing your weapon. Press **red** for a wheelie or to confirm. Use the orange buttons to move through menus.
 
-**Crazy Taxi** — On both Dreamcast and NAOMI, push the shifter **up for Drive** and pull **down for Reverse**. In Dreamcast menus, use **left orange** for up, **right orange** for down and **red (A)** to select or confirm a save. Push the shifter up (B) to go back. Red also engages Reverse while driving.
+**Crazy Taxi** — On both Dreamcast and NAOMI, press **red** to change views. Shift **up for Drive** and **down for Reverse**. In Dreamcast menus, tap **left orange** to move down, **Music** to move up and **right orange** to select or confirm a save. Shift up to go back. Right orange also engages Reverse while driving.
 
 **Extreme-G and XG2** — **Red** fires your primary weapon and confirms menus. **Left orange** fires your secondary weapon. **Right orange** uses nitro.
 

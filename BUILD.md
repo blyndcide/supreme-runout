@@ -231,6 +231,8 @@ In `controls.json`, each `defaults` entry describes the matching template. Its m
 
 If yellow Music has an action when pressed alone, add a separate `music` field to the profile. For example, Gran Turismo 2 Arcade uses `"music": {"id": 9, "action": "Hold to reverse"}`. The source is RetroPad Y. The ID is its remapped destination. Keep the eight existing entries in `actions`. For profiles with this field, changing the Y destination switches the guide to the player's current button labels.
 
+For `crazytaxi.chd`, the red button maps to RetroPad R3. Flycast Lite sends Start plus B, Y or A to virtual Dreamcast controller C on each press. Keep port 3 set to a standard controller. The shifter and right orange use controller A, so camera changes leave the gear alone. The NAOMI ZIP uses its own arcade inputs.
+
 Keep `input_enable_hotkey_btn = "2"` in both `SYSTEM/retroarch.cfg` and the cabinet controller profile. RetroArch checks the explicit binding when suppressing menu actions during a shortcut. With only the controller profile set, pressing Music can clear the highlighted assignment in Port 1 Controls.
 
 Follow the [cabinet mapping notes](CONTROLS.md). Check the platform, controller mode and default in-game settings before assigning an action. Keep the native button label when uncertain. Leave unused entries empty. The wheel and cabinet shortcuts are drawn separately. A guide describes the game's default settings. An in-game change, such as selecting a different controller type inside a game's options, can still affect accuracy.

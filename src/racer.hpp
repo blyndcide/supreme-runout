@@ -3,7 +3,7 @@
 // the transition. No asset bundle, network lookups or resident UI worker.
 constexpr unsigned ink = 0x080e1c, white = 0xfff7e6, gold = 0xffc251, cyan = 0x54eed9;
 constexpr unsigned red = 0xff553d, blue = 0x13223a, muted = 0xa8bbd0, rule = 0x2a3952;
-constexpr unsigned green = 0x50e989, orange = 0xff8c30, yellow = 0xffd329;
+constexpr unsigned green = 0x50e989, orange = 0xff8c30, yellow = 0xffd329, shifterRed = 0xf32638;
 static unsigned mix(unsigned a, unsigned b, int q) {
     q = clamp(q, 0, 256);
     unsigned c = 0;
@@ -305,7 +305,7 @@ static void splash(int phase = 0) {
     type("RUNOUT", 634, 544, 148, 812, gold, Center, true);
     for (int i = 0; i < 4; i++) box(294 + i * 169, 617, 164, 6, i < 2 ? red : gold);
 }
-static void systemView(const Group &group, const string &root) {
+static void systemView(const Group &group) {
     coast(230, 84, 1026, 417, 0x3379b9);
     bool empty = games.size() == 2;
     type(empty ? "BUILD YOUR LIBRARY" : "SYSTEM", 742, 540, 38, 942, white, Center, true);
@@ -323,16 +323,11 @@ static void systemView(const Group &group, const string &root) {
     }
     type(group.offset ? "Close Supreme Runout and play the factory games." : "Open RetroArch settings.", 742,
          854, 24, 963, white);
-    struct statvfs st{};
-    string disk;
-    if (root == "/mnt/roms" && !statvfs(root.c_str(), &st)) {
-        auto mb = uint64_t(st.f_bavail) * st.f_frsize / 1048576;
-        disk = mb >= 1024 ? to_string(mb / 1024) + " GiB free" : to_string(mb) + " MiB free";
-    }
-    badge(271, 920, 15, red);
-    type("Control check", 300, 919, 21, 260, white, Left);
-    type(statusText.empty() || statusText.find("No games found") == 0 ? "v1.12 experimental    " + disk
-                                                                      : statusText,
+    // Keep this screen independent of card size. Querying FAT free space
+    // can block the first draw while the kernel scans the allocation table.
+    badge(271, 920, 16, shifterRed);
+    type("Controls check", 300, 919, 21, 260, white, Left);
+    type(statusText.empty() || statusText.find("No games found") == 0 ? "v1.12 experimental" : statusText,
          1238, 919, 21, 660, cyan, Right);
 }
 // JPEGs are usually 24-bit. Convert the smaller source once before scaling.
@@ -423,7 +418,7 @@ static void cover(SDL_Surface *img, int x, int y, int w, int h) {
     }
     SDL_FreeSurface(img);
 }
-static void draw(bool enabled, const string &root) {
+static void draw(bool enabled) {
     const auto &group = groups[current];
     const auto &g = games[group.index()];
     int total = games.size() - 2;
@@ -431,7 +426,7 @@ static void draw(bool enabled, const string &root) {
     rail();
     footer(enabled, g.rom.empty());
     if (g.rom.empty()) {
-        systemView(group, root);
+        systemView(group);
         return;
     }
     auto img = coverImage(g.art);
@@ -444,17 +439,17 @@ static void draw(bool enabled, const string &root) {
     }
     box(230, 837, 1026, 3, rule);
     box(230 + 1026 * group.offset / group.count, 837, max(5, 1026 / group.count), 3, gold);
-    type(g.title, 231, 876, 38, 856, white, Left, true);
-    type(number(group.offset + 1) + " / " + number(group.count), 1253, 877, 25, 148, gold, Right);
+    type(g.title, cx, 876, 38, 1000, white, Center, true);
     if (!statusText.empty())
         type(statusText, cx, 926, 22, 969, cyan);
     else if (group.count > 1) {
         chevron(241, 925, -1, 9, cyan);
         chevron(1244, 925, 1, 9, cyan);
-        if (group.count > 2) type(games[group.index(-1)].title, 262, 925, 21, 453, muted, Left);
-        type(games[group.index(1)].title, 1224, 925, 21, 453, muted, Right);
+        type(number(group.offset + 1) + " / " + number(group.count), cx, 925, 23, 148, gold);
+        if (group.count > 2) type(games[group.index(-1)].title, 262, 925, 21, 392, muted, Left);
+        type(games[group.index(1)].title, 1224, 925, 21, 392, muted, Right);
     } else
-        type(group.system, 231, 925, 21, 780, muted, Left);
+        type(group.system, cx, 925, 21, 780, muted);
 }
 static void controlIcon(int i, int x, int y) {
     if (i == 0) wheel(x, y, 16, cyan);
@@ -472,7 +467,7 @@ static void controlIcon(int i, int x, int y) {
         badge(x, y, 15, yellow);
         notes(x, y);
     } else if (i >= 5)
-        badge(x, y, 15, i == 5 ? red : i == 8 ? green : orange);
+        badge(x, y, 15, i == 5 ? shifterRed : i == 8 ? green : orange);
     if (i == 6 || i == 7)
         for (int dx : {-3, 3}) chevron(x + dx, y, i == 6 ? -1 : 1, 4, ink);
 }
@@ -587,7 +582,7 @@ struct Panel {
     }
 };
 static void meters(const Panel &p) {
-    header("CONTROL CHECK", p.connected ? "LIVE INPUT" : "NO CONTROLLER");
+    header("CONTROLS CHECK", p.connected ? "LIVE INPUT" : "NO CONTROLLER");
     type("Test your controls", 44, 148, 50, 1120, white, Left, true);
     type("Move the wheel, press the pedals and try each button.", 48, 219, 26, 1150, muted, Left);
     for (int i = 0; i < 3; i++) {
@@ -615,7 +610,7 @@ static void meters(const Panel &p) {
         bool hit = p.buttons & (1 << b);
         int x = 146 + 247 * i++;
         if (hit) ring(x, 797, 56, 4, white);
-        badge(x, 797, 44, b == 1 ? red : b == 2 ? yellow : b == 7 ? green : orange, hit);
+        badge(x, 797, 44, b == 1 ? shifterRed : b == 2 ? yellow : b == 7 ? green : orange, hit);
         if (b == 2) notes(x, 797);
         if (b == 4 || b == 5)
             for (int dx : {-7, 7}) chevron(x + dx, 797, b == 4 ? -1 : 1, 11, ink);

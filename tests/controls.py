@@ -57,7 +57,7 @@ with tempfile.TemporaryDirectory() as tmp:
     # In neGcon mode, 0 and 13 both send I, while 1 and 12 both send II.
     expected_pairs = {
         # A selects in menus and engages Reverse on the road.
-        'dc-crazy-taxi': {('down', 'red', 0)},
+        'dc-crazy-taxi': {('down', 'right', 0)},
         'orunners': {('brake', 'right', 12)},
         'n64-monaco-grand-prix': {('gas', 'right', 0), ('brake', 'left', 1)},
         'n64-mrc-multi-racing-championship': {('gas', 'right', 0), ('brake', 'left', 1)},
@@ -74,7 +74,8 @@ with tempfile.TemporaryDirectory() as tmp:
         assert len(buttons) == len(slots) and buttons[-1] == 3, name
         music = profile.get('music')
         if music:
-            assert 0 <= music['id'] < 16 and music['action'], name
+            # Music can also send a stick direction, e.g. Crazy Taxi menu up.
+            assert 0 <= music['id'] < 24 and music['action'], name
         buttons.append(music['id'] if music else -1)
         aliases = {0: 13, 1: 12} if device == 773 else {}
         used, repeats = {}, set()
@@ -137,7 +138,7 @@ with tempfile.TemporaryDirectory() as tmp:
         'Mario Kart 64': ['Hop / drift', 'Use item', 'Camera zoom', 'Stick up', 'Stick down'],
         'Diddy Kong Racing': ['Drift / hop', 'Use weapon / horn', 'Change view', 'Stick up', 'Stick down'],
         'Wipeout 64': ['Left air brake', 'Right air brake', 'Drop weapon', 'Menu up', 'Menu down'],
-        'Crazy Taxi': ['Drive (B)', 'Reverse (A)', 'Select (A)', 'Menu up', 'Menu down'],
+        'Crazy Taxi': ['Drive (B)', 'Reverse (A)', 'Change view', 'Menu down', 'Select (A)'],
         'South Park Rally': ['Cycle pickups', 'Use pickup', 'Throw race item', 'Menu up', 'Menu down'],
         'POD Speedzone': ['Menu up', 'Menu down', 'Boost / select (A)', 'Use power-up / back', 'Handbrake'],
         'Exhibition of Speed': ['Menu up', 'Menu down', 'Downshift / select (A)', 'Change view / back', 'Upshift'],
@@ -145,11 +146,13 @@ with tempfile.TemporaryDirectory() as tmp:
                                     'Hop / drift (L1)', 'Reverse / menu down'],
     }.items():
         assert result[title][1][3:8] == expected, title
-    assert 'red to select' in result['Crazy Taxi'][2]
+    assert 'right orange to select' in result['Crazy Taxi'][2]
+    assert result['Crazy Taxi'][1][9] == 'Menu up'
     # Both versions must drive the same way on the cabinet, even though
     # Flycast uses different inputs for the two systems.
     for title in ('Crazy Taxi', 'Crazy Taxi (NAOMI)'):
         assert [a.split(' (')[0] for a in result[title][1][3:5]] == ['Drive', 'Reverse'], title
+        assert result[title][1][5] == 'Change view'
     assert result['Wipeout 64'][1][2] == 'Fire weapon / back'
     assert result['Chocobo Racing'][1][5:8] == ['Reverse', 'Use ability', 'Use magic stone']
     for title in ('4 Wheel Thunder', 'Hydro Thunder', 'Re-Volt (Dreamcast)', 'Exhibition of Speed',
@@ -204,7 +207,7 @@ with tempfile.TemporaryDirectory() as tmp:
         'ps1-road-and-track-presents-the-need-for-speed': (12, 13, 4, 5, 8, 10, 11),
         'psp-burnout-legends': (0, 1, 4, 5, 11, 8, 10),
         'dc-hydro-thunder': (13, 12, 4, 5, 0, 8, 9),
-        'dc-crazy-taxi': (13, 12, 8, 0, 0, 19, 18),
+        'dc-crazy-taxi': (13, 12, 8, 0, 15, 18, 0),
         'crzytaxi': (13, 12, 4, 5, 1, 2, 0),
         'dc-toy-racer': (13, 12, 4, 5, 0, 8, 1),
         'dc-re-volt': (13, 12, 4, 5, 0, 8, 1),

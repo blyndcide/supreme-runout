@@ -2,8 +2,9 @@
 
 ## Unreleased
 
+- Centered game titles under the cover and made the red shifter button easier to distinguish from the orange buttons. System opens without scanning the SD card for free space.
 - In Toy Story Racer on PlayStation, red now chooses New Game and gas chooses 1 Player. Triangle and Circle are both on buttons.
-- Restored shifter up for Drive and down for Reverse in Dreamcast Crazy Taxi to match NAOMI. The orange buttons move the menu highlight and red selects. Red also engages Reverse while driving.
+- Dreamcast Crazy Taxi now matches NAOMI with red for camera changes, shifter up for Drive and down for Reverse. Tap red to cycle through first-person, TV and chase views. In Dreamcast menus, left orange moves down, Music moves up and right orange selects.
 - Moved menu selection off the shifter in ten more [Dreamcast games](CONTROLS.md#dreamcast-menus) and the Dreamcast disc default. Move the highlight with the shifter, press red to select and left orange to go back.
 - All Dreamcast presets now show which control sends A. The launch guide marks the exit and remap shortcuts as available in game only.
 - Added seven default racing layouts for games without presets. Flycast arcade ZIPs get a coin button, Dreamcast discs get console controls and the launch guide shows the controller buttons. All 156 reviewed games keep their own layouts.

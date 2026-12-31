@@ -10,15 +10,15 @@ The guide before each game shows the controls for that version. Push the shifter
 | Wipeout 64 | Left air brake | Right air brake | Discard weapon | Menu up | Menu down |
 | Crash Team Racing | Hop or drift (R1) | Use item | Menu up | Hop or drift (L1) | Reverse or menu down |
 | Toy Story Racer (PS1) | D-pad up | D-pad down | New Game or use power-up (Triangle) | — | Circle or brake |
-| Crazy Taxi (Dreamcast) | Drive or back (B) | Reverse (A) | Select (A) | Menu up | Menu down |
-| Crazy Taxi (NAOMI) | Drive | Reverse | — | Insert coin | — |
+| Crazy Taxi (Dreamcast) | Drive or back (B) | Reverse (A) | Change view | Menu down | Select or reverse (A) |
+| Crazy Taxi (NAOMI) | Drive | Reverse | Change view | Insert coin | — |
 | South Park Rally (Dreamcast) | Cycle pickups | Use pickup | Throw race item | Menu up | Menu down |
 | South Park Rally (N64) | D-pad up | D-pad down | Use pickup | Reverse or back | Cycle pickups |
 | OutRunners | Downshift | Upshift | Change music | Insert coin | Brake |
 
 ## Controls that work together
 
-- **Crazy Taxi (Dreamcast)** — Move the highlight with the orange buttons and press red to select. Red and shifter down both send A, so red also engages Reverse while driving. On NAOMI, left orange inserts a coin and Start begins the game.
+- **Crazy Taxi** — Tap red while driving to change views. On Dreamcast, each tap cycles through first-person, TV and chase views. On NAOMI, left orange inserts a coin and Start begins the game.
 - **Mario Kart 64** — Hold right orange and pull the shifter down to fire a shell backward.
 - **Crash Team Racing** — Hold the shifter up while steering into a drift. Tap left orange as the boost meter fills. Each control operates a different shoulder button.
 - **Toy Story Racer** — Press red for New Game, then tap gas for 1 Player. For other prompts, use gas for X, brake for Square and right orange for Circle.
@@ -45,7 +45,7 @@ In these games, use the **shifter** to move the highlight, **red (A)** to select
 | Test Drive V-Rally | Shift up | Shift down | Handbrake | — |
 | Tokyo Xtreme Racer 2 | Shift up | Challenge rival | Shift down | Change view |
 
-In Crazy Taxi the shifter stays on Drive and Reverse. Use the orange buttons to move the highlight and red to select.
+In **Crazy Taxi**, tap **left orange** for down, **Music** for up and **right orange** to select or save. Shift up to go back. Right orange and shifter down both send A, so either one engages Reverse while driving.
 
 ## Games you add
 

@@ -36,7 +36,6 @@ static void disc(int x, int y, int radius, unsigned color) {
 }
 #include "controls.hpp"
 #include "grid.hpp"
-#include <sys/statvfs.h>
 #include "racer.hpp"
 // A moving wheel or pedal can send small changes even with nobody playing.
 static bool activity(const SDL_Event &e) {
@@ -266,7 +265,7 @@ int main(int argc, char **argv) {
         Uint32 start = SDL_GetTicks(), idle = start;
         while (!go && automatic < 0) {
             if (dirty) {
-                draw(enabled, root);
+                draw(enabled);
                 dirty = false;
                 if (preview) return SDL_SaveBMP(page, "preview.bmp") != 0;
                 if (test) {
