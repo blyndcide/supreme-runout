@@ -427,6 +427,13 @@ static void controlIcon(int i, int x, int y) {
     if (i == 6 || i == 7)
         for (int dx : {-3, 3}) chevron(x + dx, y, i == 6 ? -1 : 1, 4, ink);
 }
+// The text, symbols and every animation frame share these column centers.
+namespace chord {
+constexpr int first = 302, second = 462, plus = (first + second) / 2;
+constexpr int exitRow = 649, remapRow = 733, labelGap = 42;
+constexpr int radius = 26, half = radius + 6;
+} // namespace chord
+
 static void howto(const Game &game, const controls::Guide &guide, bool automatic) {
     header(automatic ? "ATTRACT MODE" : "HOW TO PLAY",
            caps(guide.platform) + (guide.year.empty() ? "" : "    /    " + guide.year));
@@ -460,14 +467,15 @@ static void howto(const Game &game, const controls::Guide &guide, bool automatic
     box(25, 556, 519, 357, blue);
     type("IN GAME", 49, 590, 24, 215, white, Left);
     box(177, 589, 338, 2, rule);
-    type("Exit game", 49, 647, 25, 200, white, Left);
-    type("Remap", 49, 731, 25, 200, white, Left);
-    type("HOLD", 288, 602, 15, 70, muted);
-    type("HOLD", 474, 769, 15, 75, muted);
-    type("+", 352, 648, 27, 27, muted);
-    type("+", 395, 721, 27, 27, muted);
-    type("TAP TWICE", 454, 609, 15, 116, muted);
-    type("START", 321, 777, 15, 82, white);
+    type("Exit game", 49, chord::exitRow, 25, 200, white, Left);
+    type("Remap", 49, chord::remapRow, 25, 200, white, Left);
+    for (int row : {chord::exitRow, chord::remapRow}) type("+", chord::plus, row, 27, 27, muted);
+    const int above = chord::exitRow - chord::labelGap;
+    const int below = chord::remapRow + chord::labelGap;
+    type("HOLD", chord::first, above, 16, 116, muted);
+    type("TAP TWICE", chord::second, above, 16, 116, muted);
+    type("START", chord::first, below, 16, 116, white);
+    type("HOLD", chord::second, below, 16, 116, muted);
     box(48, 797, 468, 2, rule);
     type("Quick Menu  >  Controls  >  Port 1 Controls", 284, 830, 21, 478, cyan);
     type("Changes take effect immediately", 284, 867, 19, 473, white);
@@ -484,24 +492,22 @@ static void howto(const Game &game, const controls::Guide &guide, bool automatic
         type("PRESS START TO CONTINUE", 999, 980, 26, 439, ink, Center, true);
     }
 }
-// Animate just the shortcuts. On the physical panel Start sits lower
-// and left of Music. Keep the music symbol identical for both chords.
+// Redraw only the moving faces. Keep Start to the left of Music.
 static bool shortcuts(SDL_Texture *tex, int frame) {
+    using namespace chord;
     frame %= 24;
     bool hold = frame >= 3 && frame < 19, back = (frame >= 6 && frame < 9) || (frame >= 12 && frame < 15);
-    box(254, 619, 69, 61, blue);
-    box(423, 619, 61, 61, blue);
-    box(288, 686, 65, 73, blue);
-    box(420, 680, 102, 64, blue);
-    badge(288, 648, 26, yellow, hold);
-    notes(288, 648);
-    badge(454, 648, 26, orange, back);
-    for (int i : {-5, 5}) chevron(454 + i, 648, -1, 7, ink);
-    badge(474, 712, 26, yellow, hold);
-    notes(474, 712);
-    badge(321, 728, 26, green, frame >= 8 && frame < 13);
+    for (int row : {exitRow, remapRow})
+        for (int x : {first, second}) box(x - half, row - half, 2 * half, 2 * half, blue);
+    badge(first, exitRow, radius, yellow, hold);
+    notes(first, exitRow);
+    badge(second, exitRow, radius, orange, back);
+    for (int i : {-5, 5}) chevron(second + i, exitRow, -1, 7, ink);
+    badge(first, remapRow, radius, green, frame >= 8 && frame < 13);
+    badge(second, remapRow, radius, yellow, hold);
+    notes(second, remapRow);
     if (!tex) return true;
-    SDL_Rect dirty{254, 619, 266, 141};
+    SDL_Rect dirty{first - half, exitRow - half, second - first + 2 * half, remapRow - exitRow + 2 * half};
     return !SDL_UpdateTexture(
         tex, &dirty, static_cast<Uint8 *>(page->pixels) + dirty.y * page->pitch + 4 * dirty.x, page->pitch);
 }

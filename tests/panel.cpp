@@ -24,6 +24,35 @@ static Uint32 push(Uint32, void *arg) {
 static void queue(initializer_list<Press> events) {
     for (auto e : events) assert(SDL_AddTimer(e.delay, push, new Press(e)) != 0);
 }
+// Check both columns over the entire shortcut animation, including
+// frames when the two button faces have different press states.
+static void checkShortcuts(SDL_Renderer *renderer, SDL_Texture *tex, SDL_Surface *output) {
+    auto pixel = [](SDL_Surface *surface, int x, int y) {
+        return static_cast<Uint32 *>(surface->pixels)[y * (surface->pitch / 4) + x] & 0xffffff;
+    };
+    for (int frame = 0; frame < 24; ++frame) {
+        assert(shortcuts(tex, frame));
+        assert(!SDL_RenderCopy(renderer, tex, nullptr, nullptr));
+        SDL_RenderPresent(renderer);
+        for (int y : {chord::exitRow, chord::remapRow}) {
+            assert(pixel(page, chord::plus, y) != blue);
+            for (int x : {chord::first, chord::second}) {
+                for (int dx : {-1, 1}) {
+                    assert(pixel(page, x + dx * (chord::radius + 2), y + 3) != blue);
+                    assert(pixel(page, x + dx * (chord::radius + 3), y + 3) == blue);
+                }
+                for (int dx = -chord::half; dx < chord::half; ++dx)
+                    for (int dy = -chord::half; dy < chord::half; ++dy)
+                        assert(pixel(page, x + dx, y + dy) == pixel(output, x + dx, y + dy));
+            }
+        }
+        for (int dy = -chord::radius; dy < chord::radius; ++dy)
+            for (int dx = -chord::radius; dx < chord::radius; ++dx)
+                assert(pixel(page, chord::first + dx, chord::exitRow + dy) ==
+                       pixel(page, chord::second + dx, chord::remapRow + dy));
+    }
+    cout << "PASS aligned shortcut icons, matching Music buttons and texture updates on every frame" << endl;
+}
 int main(int argc, char **argv) {
     assert(argc == 3);
     assert(!SDL_Init(SDL_INIT_EVENTS | SDL_INIT_TIMER));
@@ -50,6 +79,7 @@ int main(int argc, char **argv) {
         howto(games[i], info, false);
         shortcuts(nullptr, 0);
         assert(!SDL_UpdateTexture(tex, nullptr, page->pixels, page->pitch));
+        if (i == 0) checkShortcuts(r, tex, output);
     }
     sort(ticks.begin(), ticks.end());
     cout << "PASS ARM render " << games.size() - 2 << " games with guides and both system entries. "
