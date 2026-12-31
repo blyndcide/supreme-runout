@@ -163,3 +163,20 @@ Keep the matching game remaps with both cores. Lever up selects low and down sel
 The pinned runtime uses PPSSPP v1.17.1, not the experimental PPSSPP patch above. PSP flash fonts are omitted. Review noncommercial restrictions (including FBNeo and MAME 2003) before publishing the repository.
 
 The SD image belongs in GitHub Releases, not in this repository. Build it from a clean filesystem, not a used card. Confirm redistribution rights for cover art before publishing. Review component licenses and package required notices and corresponding source before distribution.
+
+## Private ARM replay tests
+
+The optional replay tool runs the packaged ARM cores under QEMU. Use a private, disposable **copy** of a populated GAMES directory. Each game gets a separate working directory for saves and firmware. Keep the results private because they can include game screenshots, filenames and local test data. The runtime image builder reads none of these files.
+
+With the ARM toolchain on PATH and `QEMU_ARM` and `LIBROOT` set, choose a new output directory for each run.
+
+```sh
+python3 tests/replay.py "$PRIVATE_GAMES_COPY" build/replay-baseline --frames 900
+python3 tests/replay.py "$PRIVATE_GAMES_COPY" build/replay-pressure --frames 900 --budget --stall-ms 90
+```
+
+- The baseline calls each core directly. The software renderers receive a fixed sequence of controller inputs, including coin, Start, analog steering and pedals. This checks the core interface. It cannot prove that the player reached a race or drove successfully.
+- For hardware renderers the probe stops after the core accepts the game. It never tells a renderer that a GPU context exists. A successful load does not establish graphics, sound or exit behavior.
+- On Linux with a systemd user session, `--budget` creates a temporary scope per core with a 192 MiB pressure threshold, 256 MiB limit and no swap. The limit includes QEMU and charged file cache. The actual cabinet shares its RAM with the kernel and uses zRAM.
+- `--stall-ms` pauses the frontend every 360 steps starting at step 180 and lowers the simulated audio fill level. Each subsequent step pays off 3 ms of the simulated delay. This tests recovery after a stall. It does not benchmark an SD card.
+- Compare `results.csv` between runs with identical settings. Audio and video fingerprints sample the streams and may change in nondeterministic games. Timing columns measure the host under emulation. Never report them as cabinet FPS or actual audio underruns.
