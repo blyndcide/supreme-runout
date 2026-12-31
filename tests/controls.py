@@ -8,6 +8,23 @@ import tempfile
 
 data = Path('SYSTEM/sdl/controls.json')
 doc = json.loads(data.read_text())
+
+
+# RetroArch's menu checks the explicit hotkey binding before suppressing
+# the normal Y action. In Port 1 Controls that action clears the selected row.
+def binding(path, key):
+    prefix = key + ' = '
+    values = [line[len(prefix):] for line in Path(path).read_text().splitlines()
+              if line.startswith(prefix)]
+    assert len(values) == 1, (path, key)
+    return values[0]
+
+
+pad = 'SYSTEM/autoconfig/udev/bte_controller.cfg'
+music = binding(pad, 'input_y_btn')
+assert binding(pad, 'input_enable_hotkey_btn') == music == '"2"'
+assert binding('SYSTEM/retroarch.cfg', 'input_enable_hotkey_btn') == music
+
 with tempfile.TemporaryDirectory() as tmp:
     root = Path(tmp)
     for folder in ('ControlRemaps', 'GameOverrides'):

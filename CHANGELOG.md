@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Using Music + Start to leave RetroArch’s Port 1 Controls now preserves the highlighted assignment.
 - Faster Than Speed can reuse up to 32 MiB of cartridge data on the SD card to reduce zRAM use. The first launch creates the cache.
 - Cruis’n Exotica now sees a single controller so it can start without waiting for extra players. The Dreamcast Crazy Taxi and PSP Burnout Legends guides explain the first save prompts.
 - RetroArch releases a duplicate cartridge buffer after loading an N64 game. The buffer held 4 to 32 MiB for the configured titles.
