@@ -337,6 +337,49 @@ static void systemView(const Group &group, const string &root) {
 }
 // JPEGs are usually 24-bit. Convert the smaller source once before scaling.
 // This keeps SDL on its packed-pixel path on the 32-bit cabinet.
+// A phone photo can cost more than the cabinet has free once decoded.
+// Check PNG and JPEG dimensions before handing the same stream to SDL.
+static bool coverFits(SDL_RWops *stream) {
+    auto fits = [](Uint32 w, Uint32 h) {
+        return w && h && w <= 8192 && h <= 8192 && w * h <= 8 * 1024 * 1024;
+    };
+    const auto length = stream->size(stream);
+    if (length < 24 || length > 16 * 1024 * 1024) return false;
+    Uint8 header[16];
+    if (stream->read(stream, header, 1, sizeof header) != sizeof header) return false;
+    if (!memcmp(header, "\x89PNG\r\n\x1a\n\0\0\0\rIHDR", sizeof header)) {
+        Uint32 w = SDL_ReadBE32(stream);
+        return fits(w, SDL_ReadBE32(stream));
+    }
+    if (header[0] != 0xff || header[1] != 0xd8 || stream->seek(stream, 2, RW_SEEK_SET) != 2) return false;
+    // Skip length-prefixed segments such as EXIF and color profiles.
+    for (int i = 0; i < 512 && SDL_ReadU8(stream) == 0xff; ++i) {
+        int marker = SDL_ReadU8(stream);
+        if (marker == 0xff) {
+            if (stream->seek(stream, -1, RW_SEEK_CUR) < 0) return false;
+            continue;
+        }
+        if (!marker || marker == 0xda || marker == 0xd9) return false;
+        int size = SDL_ReadBE16(stream);
+        if (size < 2) return false;
+        if (marker >= 0xc0 && marker <= 0xcf && marker != 0xc4 && marker != 0xc8 && marker != 0xcc) {
+            if (size < 8) return false;
+            SDL_ReadU8(stream);
+            Uint16 h = SDL_ReadBE16(stream);
+            return fits(SDL_ReadBE16(stream), h);
+        }
+        auto pos = stream->seek(stream, size - 2, RW_SEEK_CUR);
+        if (pos < 0 || pos >= length) return false;
+    }
+    return false;
+}
+static SDL_Surface *coverImage(const string &path) {
+    SDL_RWops *stream = path.empty() ? nullptr : SDL_RWFromFile(path.c_str(), "rb");
+    if (!stream) return nullptr;
+    if (coverFits(stream) && stream->seek(stream, 0, RW_SEEK_SET) == 0) return IMG_Load_RW(stream, 1);
+    stream->close(stream);
+    return nullptr;
+}
 static void cover(SDL_Surface *img, int x, int y, int w, int h) {
     unsigned tint = sampleColor(img);
     const int cx = x + w / 2, cy = y + h / 2;
@@ -367,6 +410,8 @@ static void cover(SDL_Surface *img, int x, int y, int w, int h) {
     if (img->format->Amask) {
         box(dst.x, dst.y, iw, ih, ink);
         SDL_BlitScaled(img, nullptr, page, &dst);
+    } else if (img->w * img->h > 1024 * 1024) {
+        SDL_BlitScaled(img, nullptr, page, &dst);
     } else {
         SDL_Surface *packed = SDL_ConvertSurfaceFormat(img, SDL_PIXELFORMAT_ARGB8888, 0);
         if (packed) {
@@ -389,7 +434,7 @@ static void draw(bool enabled, const string &root) {
         systemView(group, root);
         return;
     }
-    auto img = g.art.empty() ? nullptr : IMG_Load(g.art.c_str());
+    auto img = coverImage(g.art);
     constexpr int cx = 743;
     bool art = img != nullptr;
     cover(img, 230, 84, 1026, 750);
@@ -462,7 +507,7 @@ static void howto(const Game &game, const controls::Guide &guide, bool automatic
         type(guide.actions[i], 1223, y + step / 2, 29, 354, white, Right);
     }
     if (tip) type(guide.tip, 910, 883, 23, 672, gold);
-    auto img = game.art.empty() ? nullptr : IMG_Load(game.art.c_str());
+    auto img = coverImage(game.art);
     cover(img, 25, 182, 519, 358);
     box(25, 556, 519, 357, blue);
     type("IN GAME", 49, 590, 24, 215, white, Left);
@@ -474,8 +519,8 @@ static void howto(const Game &game, const controls::Guide &guide, bool automatic
     const int below = chord::remapRow + chord::labelGap;
     type("HOLD", chord::first, above, 16, 116, muted);
     type("TAP TWICE", chord::second, above, 16, 116, muted);
-    type("START", chord::first, below, 16, 116, white);
-    type("HOLD", chord::second, below, 16, 116, muted);
+    type("PRESS START", chord::first, below, 16, 130, white);
+    type("HOLD FIRST", chord::second, below, 16, 116, muted);
     box(48, 797, 468, 2, rule);
     type("Quick Menu  >  Controls  >  Port 1 Controls", 284, 830, 21, 478, cyan);
     type("Changes take effect immediately", 284, 867, 19, 473, white);

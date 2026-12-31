@@ -53,10 +53,33 @@ static void checkShortcuts(SDL_Renderer *renderer, SDL_Texture *tex, SDL_Surface
     }
     cout << "PASS aligned shortcut icons, matching Music buttons and texture updates on every frame" << endl;
 }
+static void checkArt() {
+    auto accepts = [](const Uint8 *p, int n) {
+        SDL_RWops *stream = SDL_RWFromConstMem(p, n);
+        assert(stream);
+        bool ok = coverFits(stream);
+        stream->close(stream);
+        return ok;
+    };
+    Uint8 png[] = {137,80,78,71,13,10,26,10,0,0,0,13,73,72,68,82,
+                   0,0,4,0,0,0,3,0};
+    assert(accepts(png, sizeof png));
+    png[17] = 1;
+    assert(!accepts(png, sizeof png));
+    // Small EXIF segment followed by fill, progressive frame, height and width.
+    Uint8 jpeg[32] = {255,216,255,225,0,6,1,2,3,4,255,255,194,0,17,8,3,0,4,0};
+    assert(accepts(jpeg, sizeof jpeg));
+    jpeg[16] = 16;
+    jpeg[18] = 24;
+    assert(!accepts(jpeg, sizeof jpeg));
+    jpeg[5] = 1;
+    assert(!accepts(jpeg, sizeof jpeg) && !accepts(jpeg, 8));
+}
 int main(int argc, char **argv) {
     assert(argc == 3);
     assert(!SDL_Init(SDL_INIT_EVENTS | SDL_INIT_TIMER));
     assert(!TTF_Init());
+    checkArt();
     auto surface = []() { return SDL_CreateRGBSurface(0, 1280, 1024, 32, 0xff0000, 0xff00, 0xff, 0xff000000); };
     page = surface();
     auto output = surface();
@@ -74,6 +97,9 @@ int main(int argc, char **argv) {
         draw(i % 2, argv[1]);
         ticks.push_back(int(1000000.0 * (clock() - start) / CLOCKS_PER_SEC));
         if (games[i].rom.empty()) continue;
+        SDL_Surface *cover = coverImage(games[i].art);
+        assert(cover && cover->w && cover->h);
+        SDL_FreeSurface(cover);
         auto info = controls::lookup(games[i], argv[1], data);
         assert(info.matched);
         howto(games[i], info, false);

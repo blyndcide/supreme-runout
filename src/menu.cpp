@@ -8,7 +8,7 @@ void TTF_Quit();
 void *TTF_OpenFont(const char *, int);
 void TTF_CloseFont(void *);
 SDL_Surface *TTF_RenderUTF8_Blended(void *, const char *, SDL_Color);
-SDL_Surface *IMG_Load(const char *);
+SDL_Surface *IMG_Load_RW(SDL_RWops *, int);
 }
 static SDL_Surface *page;
 void box(int x, int y, int w, int h, unsigned rgb) {
@@ -262,8 +262,8 @@ int main(int argc, char **argv) {
     bool gasReady = !stick || SDL_JoystickGetAxis(stick, 5) <= 0;
     for (;;) {
         bool dirty = true, go = false;
-        int dir = 0;
-        Uint32 next = 0, start = SDL_GetTicks(), idle = start;
+        grid::Wheel wheel;
+        Uint32 start = SDL_GetTicks(), idle = start;
         while (!go && automatic < 0) {
             if (dirty) {
                 draw(enabled, root);
@@ -320,28 +320,24 @@ int main(int argc, char **argv) {
                     if (stick) hat = SDL_JoystickGetHat(stick, 0);
                     idle = start = SDL_GetTicks();
                     dirty = true;
-                    dir = 0;
+                    wheel = {};
                     transition = false;
                     break;
                 }
                 if (e.type == SDL_JOYHATMOTION && e.jhat.hat == 0 && e.jhat.value != hat) {
                     hat = e.jhat.value;
                     if (hat == SDL_HAT_LEFT || hat == SDL_HAT_RIGHT) {
+                        wheel.stop();
                         shiftCore(hat == SDL_HAT_LEFT ? -1 : 1);
                         dirty = true;
-                        next = now + 400;
                     }
                 }
                 if (e.type == SDL_JOYAXISMOTION && e.jaxis.axis == 0) {
-                    int v = e.jaxis.value;
-                    int d = v > 14500 ? 1 : v < -14500 ? -1 : abs(v) < 8500 ? 0 : dir;
-                    if (d != dir) {
-                        dir = d;
-                        if (dir) {
-                            step(dir);
-                            dirty = true;
-                            next = now + 400;
-                        }
+                    const auto &group = groups[current];
+                    if (int d = wheel.move(e.jaxis.value, group.count, now)) {
+                        step(d);
+                        dirty = true;
+                        if (group.folder == "system") wheel.stop();
                     }
                 }
                 if (e.type == SDL_JOYAXISMOTION && e.jaxis.axis == 5) {
@@ -360,10 +356,11 @@ int main(int argc, char **argv) {
                     if (key == SDLK_ESCAPE) return 10;
                     if (key == SDLK_RETURN && !e.key.repeat) go = true;
                     if (!e.key.repeat && (key == SDLK_UP || key == SDLK_DOWN)) {
+                        wheel.stop();
                         shiftCore(key == SDLK_UP ? -1 : 1);
                         dirty = true;
                     }
-                    if (key == SDLK_LEFT || key == SDLK_RIGHT) {
+                    if ((key == SDLK_LEFT || key == SDLK_RIGHT) && groups[current].count > 1) {
                         step(key == SDLK_LEFT ? -1 : 1);
                         dirty = true;
                     }
@@ -372,12 +369,11 @@ int main(int argc, char **argv) {
             }
             if (go) break;
             if (dirty) continue;
-            if (dir && Sint32(now - next) >= 0) {
-                step(dir);
+            if (int d = wheel.repeat(now)) {
+                step(d);
                 dirty = true;
-                next = now + 155;
             }
-            if (!dirty && !dir && demo::due(enabled, now, idle)) {
+            if (!dirty && !wheel.direction && demo::due(enabled, now, idle)) {
                 automatic = pick();
                 idle = now;
             }

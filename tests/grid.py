@@ -14,6 +14,24 @@ with tempfile.TemporaryDirectory() as d:
 #include <cassert>
 using namespace grid;
 int main(){
+ Wheel wheel;
+ assert(!wheel.move(32760,1,0) && !wheel.repeat(60000) && !wheel.direction);
+ wheel.stop();
+ assert(!wheel.move(32767,3,60001));
+ assert(!wheel.move(0,3,60002));
+ assert(wheel.move(-24000,3,60003)==-1);
+ assert(!wheel.move(-11000,3,60100));
+ assert(!wheel.repeat(60402) && wheel.repeat(60403)==-1);
+ assert(!wheel.repeat(60557) && wheel.repeat(60558)==-1);
+ wheel.stop();
+ assert(!wheel.repeat(61000) && !wheel.move(-25000,2,61001));
+ assert(!wheel.move(0,2,61002));
+ assert(wheel.move(20000,2,61003)==1);
+ wheel.stop();
+ assert(!wheel.repeat(62000));
+ assert(!wheel.move(0,3,62001));
+ assert(wheel.move(20000,3,UINT32_MAX-199)==1);
+ assert(!wheel.repeat(199) && wheel.repeat(200)==1);
  Gate held{false,false,true};
  for(auto c:{None,TakeOver,Confirm,None,Release,TakeOver,None})
   assert(held.tick(c,600000)==Waiting);
@@ -33,3 +51,4 @@ int main(){
 ''')
     sp.run([exe],check=True)
 print('PASS manual wait, held Start, fresh press, Back, unattended launch and takeover')
+print('PASS single-game idle, wheel repeat, core changes and timer wrap')
