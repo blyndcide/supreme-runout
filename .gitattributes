@@ -1,2 +1,4 @@
 *.patch -text -whitespace
 *.sh text eol=lf
+*.nvmem binary
+*.nvmem2 binary

@@ -72,7 +72,7 @@ Use the wheel to steer and the shifter to move up and down in menus. On the defa
 
 **South Park Rally (Dreamcast)** — Press the **red shifter button** to use the selected pickup, **right orange** to cycle pickups and **left orange** to throw a race item. In game menus, use gas to confirm and brake to go back.
 
-The additional 46 Nintendo 64 games use the standard N64 wheel and pedal mapping. Individual controls and performance still need testing. Jambo! Safari (NAOMI), Faster Than Speed and Maximum Speed (Atomiswave) use Flycast Lite. Keep their ZIPs intact in the matching `dreamcast` folders. Press left orange for a coin and Start to play. Use right orange for boost in Faster Than Speed.
+The additional 46 Nintendo 64 games use the standard N64 wheel and pedal mapping. Individual controls and performance still need testing. Jambo! Safari (NAOMI), Faster Than Speed and Maximum Speed (Atomiswave) use Flycast Lite. Keep their ZIPs intact in the matching `dreamcast` folders. Faster Than Speed and Maximum Speed come with the wheel and pedals calibrated. Press left orange for a coin and Start to play. Use right orange for boost in Faster Than Speed.
 
 Expand the card before copying the full set. To hide a game, remove its ROM from the card. You can leave its cover in place.
 

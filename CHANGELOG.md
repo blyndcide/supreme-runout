@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Precalibrated the wheel and pedals for Faster Than Speed and Maximum Speed on new images.
 - Extended the N64 memory and graphics optimizations to all games. N64 now requests 96 ms of audio buffering and can skip a draw when audio runs low.
 - Reduced draw calls in Excitebike 64 and other N64 games by grouping triangles that use the same color.
 - Added fixed shader lists for the remaining 46 N64 titles. Ridge Racer 64 joins Cruis’n World, Cruis’n Exotica and Mario Kart 64 with compiled Mali shaders. The cabinet prepares the other games’ shaders on first launch and reuses them on later launches.

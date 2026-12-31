@@ -30,7 +30,13 @@ In threaded mode, Toy Racer (`MK-5114950`) draws the bottom strip first and Vani
 
 On little-endian ARM with NEON, the planar YUV422 converter processes 16 pixels at a time when the input stride is a multiple of 16 and fits the texture. The output uses the existing RGBA layout and signed rounding. Other layouts use the original converter.
 
-Keep the shader pool with the matching core. Never package cartridge caches, saves, BIOS files or desktop GL binaries. Update `runtime.sha256` after changing the runtime.
+Keep the shader pool with the matching core. Never package cartridge caches, personal saves, BIOS files or desktop GL binaries. Update `runtime.sha256` after changing the runtime.
+
+### Atomiswave controls
+
+The image includes initial wheel and pedal settings for Faster Than Speed and Maximum Speed in `flycast-lite/saves/reicast/` on SYSTEM. Each game needs both `.zip.nvmem` and `.zip.nvmem2` under its original ZIP name. Flycast updates these files during play. Preserve existing files when updating a card.
+
+The four files in `runtime/flycast-lite/saves/reicast/` came from fresh sessions with the wheel turned fully left and right, then each pedal pressed and released fully. The bookkeeping area was cleared before packaging. Keep the directory restricted to these four files and never import a player's save directory.
 
 ### Nintendo 64
 

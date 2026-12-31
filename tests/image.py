@@ -88,6 +88,15 @@ def verify(image):
         data = sp.check_output(['debugfs', '-R', f'cat /{shader_dir}/{name}', block], stderr=sp.PIPE)
         assert data == sp.check_output(['git', 'show', f':runtime/{shader_dir}/{name}']), name
     print(f'PASS {len(keys)} N64 shader lists and {len(binaries)} Mali caches match source')
+    saves = 'flycast-lite/saves/reicast'
+    listing = out('debugfs', '-R', f'ls -p /{saves}', block)
+    names = {line.split('/')[5] for line in listing.splitlines() if line} - {'.', '..'}
+    assert names == {f'{game}.zip.{ext}' for game in ('ftspeed', 'maxspeed')
+                     for ext in ('nvmem', 'nvmem2')}
+    for name in names:
+        data = sp.check_output(['debugfs', '-R', f'cat /{saves}/{name}', block], stderr=sp.PIPE)
+        assert data == sp.check_output(['git', 'show', f':runtime/{saves}/{name}']), name
+    print('PASS both Atomiswave calibration pairs match source')
     if compact:
         notice = (Path('GAMES') / NOTICE).read_bytes()
         assert notice and NOTICE in files

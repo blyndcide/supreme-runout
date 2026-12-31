@@ -8,6 +8,24 @@ import subprocess as sp
 import tarfile
 import tempfile
 
+# Both Atomiswave titles need the calibration record and its companion flash.
+# Reject extra saves, pedal ranges stuck at full travel and cabinet bookkeeping.
+presets = Path('runtime/flycast-lite/saves/reicast')
+axes = {'ftspeed': (0x2810, 0x2816, 0x281a), 'maxspeed': (0x2210, 0x2214, 0x2218)}
+assert {p.name for p in presets.iterdir()} == {
+    f'{game}.zip.{ext}' for game in axes for ext in ('nvmem', 'nvmem2')}
+for game, offsets in axes.items():
+    sram = (presets / f'{game}.zip.nvmem').read_bytes()
+    flash = (presets / f'{game}.zip.nvmem2').read_bytes()
+    assert len(sram) == 128 * 1024 and len(flash) == 64 * 1024
+    assert not any(sram[0xdc:offsets[0] - 16])
+    for offset in offsets:
+        assert sram[offset:offset + 4] == bytes.fromhex('80 ff 7f 00'), game
+    assert flash[0x8020:0x8040].rstrip() == (
+        b'FASTER THAN SPEED' if game == 'ftspeed' else b'MAXIMUM SPEED')
+    assert set(flash[:0x8000] + flash[0x8040:0xa000] + flash[0xa00c:]) == {255}
+print('PASS clean Atomiswave wheel and pedal calibration pairs')
+
 name = 'Crazy Taxi (NAOMI)'
 rom = f'dreamcast/{name}/crzytaxi.zip'
 with tempfile.TemporaryDirectory() as tmp:
