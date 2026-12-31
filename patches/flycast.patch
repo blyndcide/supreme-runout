@@ -1,3 +1,42 @@
+diff --git a/Makefile b/Makefile
+index f3c5d86..8b4aab1 100644
+--- a/Makefile
++++ b/Makefile
+@@ -208,6 +208,10 @@ else ifneq (,$(findstring rpi,$(platform)))
+ 			CFLAGS += -mcpu=cortex-a7 -mfpu=neon-vfpv4 -mfloat-abi=hard
+ 			CXXFLAGS += -mcpu=cortex-a7 -mfpu=neon-vfpv4 -mfloat-abi=hard
+ 		else ifneq (,$(findstring rpi3,$(platform)))
++			ifeq ($(platform),rpi3mesa)
++				CORE_DEFINES += -DRUNOUT_LAZY_JIT
++				SHARED += -Wl,-T,runout-jit.ld
++			endif
+ 			CFLAGS += -mtune=cortex-a53 -mfpu=neon-fp-armv8 -mfloat-abi=hard
+ 			CXXFLAGS += -mtune=cortex-a53 -mfpu=neon-fp-armv8 -mfloat-abi=hard
+ 		endif
+diff --git a/core/hw/arm7/arm7.cpp b/core/hw/arm7/arm7.cpp
+index 86ba3ed..497adc8 100644
+--- a/core/hw/arm7/arm7.cpp
++++ b/core/hw/arm7/arm7.cpp
+@@ -589,7 +589,9 @@ u8* icPtr;
+ u8* ICache;
+ 
+ extern const u32 ICacheSize=1024*1024;
+-#ifdef _WIN32
++#if defined(RUNOUT_LAZY_JIT)
++u8 ARM7_TCB[ICacheSize+4096] __attribute__((section(".bss.runout_jit"), aligned(4096)));
++#elif defined(_WIN32)
+ u8 ARM7_TCB[ICacheSize+4096];
+ #elif defined(__linux__) || defined(HAVE_LIBNX)
+ 
+@@ -2066,7 +2068,7 @@ void armt_init()
+ 
+ #if TARGET_IPHONE
+ 	memset((u8*)mmap(ICache, ICacheSize, PROT_READ | PROT_WRITE | PROT_EXEC, MAP_FIXED | MAP_PRIVATE | MAP_ANON, 0, 0),0xFF,ICacheSize);
+-#else
++#elif !defined(RUNOUT_LAZY_JIT)
+ 	memset(ICache,0xFF,ICacheSize);
+ #endif
+ 
 diff --git a/core/hw/naomi/naomi_cart.cpp b/core/hw/naomi/naomi_cart.cpp
 index 1852ede..37a7def 100644
 --- a/core/hw/naomi/naomi_cart.cpp
@@ -417,6 +456,31 @@ index 7b7e27c..1141d14 100644
  		_pvrrc=0;
  
  		if (do_swp && !swap_pending)
+diff --git a/core/hw/sh4/dyna/driver.cpp b/core/hw/sh4/dyna/driver.cpp
+index 86583b3..101a2c2 100644
+--- a/core/hw/sh4/dyna/driver.cpp
++++ b/core/hw/sh4/dyna/driver.cpp
+@@ -25,7 +25,9 @@
+ #if FEAT_SHREC != DYNAREC_NONE
+ 
+ u8 SH4_TCB[CODE_SIZE + TEMP_CODE_SIZE + 4096]
+-#if defined(_WIN32) || FEAT_SHREC != DYNAREC_JIT
++#if defined(RUNOUT_LAZY_JIT)
++	__attribute__((section(".bss.runout_jit"), aligned(4096)));
++#elif defined(_WIN32) || FEAT_SHREC != DYNAREC_JIT
+ 	;
+ #elif defined(__linux__) || defined(__HAIKU__) || \
+       defined(__FreeBSD__) || defined(__DragonFly__) || \
+@@ -458,7 +460,9 @@ static void recSh4_Init(void)
+ 	// Ensure the pointer returned is non-null
+ 	verify(CodeCache != NULL);
+ 
++#ifndef RUNOUT_LAZY_JIT
+ 	memset(CodeCache, 0xFF, CODE_SIZE + TEMP_CODE_SIZE);
++#endif
+ 	TempCodeCache = CodeCache + CODE_SIZE;
+ 	ngen_init();
+ 	bm_ResetCache();
 diff --git a/core/imgread/chd.cpp b/core/imgread/chd.cpp
 index 685a469..62514f7 100644
 --- a/core/imgread/chd.cpp
@@ -800,6 +864,146 @@ index 09645eb..89a9af5 100644
           { NULL, NULL },
        },
        "disabled",
+diff --git a/core/rec-ARM/rec_arm.cpp b/core/rec-ARM/rec_arm.cpp
+index da9339d..ad13da6 100644
+--- a/core/rec-ARM/rec_arm.cpp
++++ b/core/rec-ARM/rec_arm.cpp
+@@ -51,6 +51,8 @@ struct DynaRBI: RuntimeBlockInfo
+ 	{
+ 	}
+ 	ARM::eReg T_reg;
++	ARM::ConditionCode branchCC = ARM::CC_AL; // CC_AL means we still need CMP
++	int lastOp = -1;
+ };
+ 
+ #ifdef _ANDROID
+@@ -266,6 +268,12 @@ struct arm_reg_alloc: RegAlloc<eReg,eFSReg,false>
+ 
+ arm_reg_alloc reg;
+ 
++#if defined(LOW_END) && defined(NDEBUG)
++// The ARM32 compiler, like reg above, runs on the SH4 thread. Keep one
++// reusable IR buffer. Debug builds retain each list for bm_WriteBlockMap.
++static std::vector<shil_opcode> compileScratch;
++#endif
++
+ u32 blockno=0;
+ 
+ 
+@@ -296,30 +304,10 @@ u32 DynaRBI::Relink()
+ 	case BET_Cond_0:
+ 	case BET_Cond_1:
+ 	{
+-		//quick opt here:
+-		//peek into reg alloc, store actuall sr_T register to relink_data
+-#ifndef CANONICALTEST
+-		bool last_op_sets_flags=!has_jcond && oplist.size() > 0 && 
+-			oplist[oplist.size()-1].rd._reg==reg_sr_T && ccmap.count(oplist[oplist.size()-1].op);
+-#else
+-		bool last_op_sets_flags = false;
+-#endif
+-
+-		ConditionCode CC=CC_EQ;
+-
+-		if (last_op_sets_flags)
+-		{
+-			shilop op=oplist[oplist.size()-1].op;
+-
+-			verify(ccmap.count(op)>0);
+-
+-			if ((BlockType&1)==1)
+-				CC=ccmap[op];
+-			else
+-				CC=ccnmap[op];
+-		}
+-		else
++		ConditionCode CC = branchCC;
++		if (CC == CC_AL)
+ 		{
++			CC = CC_EQ;
+ 			if (!has_jcond)
+ 			{
+ 				if (T_reg != (eReg)-1)
+@@ -328,7 +316,7 @@ u32 DynaRBI::Relink()
+ 				}
+ 				else
+ 				{
+-					INFO_LOG(DYNAREC, "SLOW COND PATH %d", oplist.empty() ? -1 : oplist[oplist.size()-1].op);
++					INFO_LOG(DYNAREC, "SLOW COND PATH %d", lastOp);
+ 					LoadSh4Reg_mem(r4, reg_sr_T);
+ 				}
+ 			}
+@@ -2301,16 +2289,28 @@ void ngen_Compile(RuntimeBlockInfo* block,bool force_checks, bool reset, bool st
+ 	}
+ 	if (block->BlockType == BET_Cond_0 || block->BlockType == BET_Cond_1)
+ 	{
++		// Relink can run long after compilation. Cache the condition while
++		// the last SHIL instruction is available, including its polarity.
++		auto *armBlock = static_cast<DynaRBI *>(block);
++		if (!block->oplist.empty())
++		{
++			const auto& last = block->oplist.back();
++			armBlock->lastOp = last.op;
++#ifndef CANONICALTEST
++			if (!block->has_jcond && last.rd._reg == reg_sr_T && ccmap.count(last.op))
++				armBlock->branchCC = (block->BlockType & 1) ? ccmap[last.op] : ccnmap[last.op];
++#endif
++		}
+ 		// Store the arm reg containing sr.T in the block
+ 		// This will be used when the block in (re)linked
+ 		const shil_param param = shil_param(reg_sr_T);
+ 		if (reg.IsAllocg(param))
+ 		{
+-			((DynaRBI *)block)->T_reg = reg.mapg(param);
++			armBlock->T_reg = reg.mapg(param);
+ 		}
+ 		else
+ 		{
+-			((DynaRBI *)block)->T_reg = (eReg)-1;
++			armBlock->T_reg = (eReg)-1;
+ 		}
+ 	}
+ 	reg.Cleanup();
+@@ -2364,6 +2364,10 @@ void ngen_Compile(RuntimeBlockInfo* block,bool force_checks, bool reset, bool st
+ 
+ 	//host code size needs to cover the entire range of the block
+ 	block->host_code_size=(pEnd-(u8*)block->code);
++#if defined(LOW_END) && defined(NDEBUG)
++	block->oplist.clear();
++	compileScratch.swap(block->oplist);
++#endif
+ }
+ 
+ void ngen_ResetBlocks()
+@@ -2384,6 +2388,7 @@ void ngen_init(void)
+    verify(rcb_noffs(p_sh4rcb->fpcb) == FPCB_OFFSET);
+ 
+    ngen_FailedToFindBlock = &ngen_FailedToFindBlock_;
++   void *const helperStart = EMIT_GET_PTR();
+     
+ 	for (int s=0;s<6;s++)
+ 	{
+@@ -2450,6 +2455,8 @@ void ngen_init(void)
+ 	}
+ 
+ 	INFO_LOG(DYNAREC, "readm helpers: up to %p", EMIT_GET_PTR());
++	// These permanent helpers precede every block's instruction cache flush.
++	CacheFlush(helperStart, EMIT_GET_PTR());
+ 	emit_SetBaseAddr();
+ 
+ 
+@@ -2485,6 +2492,10 @@ void ngen_GetFeatures(ngen_features* dst)
+ 
+ RuntimeBlockInfo* ngen_AllocateBlock()
+ {
+-	return new DynaRBI();
++	auto *block = new DynaRBI();
++#if defined(LOW_END) && defined(NDEBUG)
++	block->oplist.swap(compileScratch);
++#endif
++	return block;
+ };
+ #endif
 diff --git a/core/rend/TexCache.cpp b/core/rend/TexCache.cpp
 index b720d10..f5e75ec 100644
 --- a/core/rend/TexCache.cpp
@@ -1310,3 +1514,17 @@ index 0000000..5e79f66
 +};
 +static constexpr unsigned poolSize = sizeof(pool) / sizeof(pool[0]);
 +}
+diff --git a/runout-jit.ld b/runout-jit.ld
+new file mode 100644
+index 0000000..a885925
+--- /dev/null
++++ b/runout-jit.ld
+@@ -0,0 +1,8 @@
++/* Keep ARM32 code caches within direct branch range of the core.
++   The emitter already sets page permissions before generating any code. */
++SECTIONS {
++    .runout_jit ALIGN(4096) (NOLOAD) : { *(.bss.runout_jit) }
++}
++ASSERT(ADDR(.runout_jit) + SIZEOF(.runout_jit) + 8 < 0x2000000,
++       "ARM32 JIT caches exceed direct branch range")
++INSERT BEFORE .bss;
