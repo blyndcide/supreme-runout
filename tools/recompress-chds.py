@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 import re
 import shutil
+import signal
 import stat
 import subprocess
 import sys
@@ -90,5 +91,11 @@ def main():
     return int(bool(failed))
 
 
+def terminate(signum, _frame):
+    # Unwind TemporaryDirectory and stop chdman if a batch is cancelled.
+    raise SystemExit(128 + signum)
+
+
 if __name__ == '__main__':
+    signal.signal(signal.SIGTERM, terminate)
     sys.exit(main())

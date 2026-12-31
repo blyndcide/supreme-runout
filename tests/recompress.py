@@ -3,6 +3,7 @@ import contextlib
 import importlib.util
 import io
 from pathlib import Path
+import signal
 import tempfile
 from unittest.mock import patch
 
@@ -33,6 +34,8 @@ with tempfile.TemporaryDirectory() as tmp:
         if action == 'copy':
             assert Path(args[1]) == disc and 'zlib,cdfl' in args
             Path(args[3]).write_bytes(converted)
+            if failure == 'cancel':
+                tool.terminate(signal.SIGTERM, None)
         elif action == 'verify':
             if failure == 'changed':
                 disc.write_bytes(b'new content')
@@ -50,6 +53,15 @@ with tempfile.TemporaryDirectory() as tmp:
                 raise AssertionError(failure)
             assert disc.read_bytes() == (b'new content' if failure == 'changed' else original)
             assert not list(folder.glob('.runout-*'))
+        failure = 'cancel'
+        disc.write_bytes(original)
+        try:
+            tool.recompress(disc)
+        except SystemExit as error:
+            assert error.code == 128 + signal.SIGTERM
+        else:
+            raise AssertionError('Cancelled batch did not exit')
+        assert disc.read_bytes() == original and not list(folder.glob('.runout-*'))
         failure = None
         disc.write_bytes(original)
         calls.clear()
@@ -61,4 +73,4 @@ with tempfile.TemporaryDirectory() as tmp:
             assert tool.main() == 0 and tool.main() == 0
         assert calls == ['copy','verify'] and disc.read_bytes() == converted
         assert (folder/'nested/other.chd').read_bytes() == original and other.read_bytes() == b'preserve'
-print('PASS CHD preview, verification, in-place replacement, retry and failed conversions')
+print('PASS CHD preview, verification, in-place replacement, cancellation, retry and failed conversions')
