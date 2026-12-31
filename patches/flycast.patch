@@ -1,18 +1,68 @@
 diff --git a/Makefile b/Makefile
-index f3c5d86..8b4aab1 100644
+index f3c5d86..ccdecf1 100644
 --- a/Makefile
 +++ b/Makefile
-@@ -208,6 +208,10 @@ else ifneq (,$(findstring rpi,$(platform)))
+@@ -208,6 +208,13 @@ else ifneq (,$(findstring rpi,$(platform)))
  			CFLAGS += -mcpu=cortex-a7 -mfpu=neon-vfpv4 -mfloat-abi=hard
  			CXXFLAGS += -mcpu=cortex-a7 -mfpu=neon-vfpv4 -mfloat-abi=hard
  		else ifneq (,$(findstring rpi3,$(platform)))
 +			ifeq ($(platform),rpi3mesa)
 +				CORE_DEFINES += -DRUNOUT_LAZY_JIT
++				ifeq ($(HAVE_OIT)$(HAVE_VULKAN),00)
++					CORE_DEFINES += -DRUNOUT_GLES
++				endif
 +				SHARED += -Wl,-T,runout-jit.ld
 +			endif
  			CFLAGS += -mtune=cortex-a53 -mfpu=neon-fp-armv8 -mfloat-abi=hard
  			CXXFLAGS += -mtune=cortex-a53 -mfpu=neon-fp-armv8 -mfloat-abi=hard
  		endif
+diff --git a/core/deps/libchdr/src/libchdr_cdrom.c b/core/deps/libchdr/src/libchdr_cdrom.c
+index 58be015..f921464 100755
+--- a/core/deps/libchdr/src/libchdr_cdrom.c
++++ b/core/deps/libchdr/src/libchdr_cdrom.c
+@@ -326,16 +326,19 @@ static inline uint8_t ecc_source_byte(const uint8_t *sector, uint32_t offset)
+ 
+ void ecc_compute_bytes(const uint8_t *sector, const uint16_t *row, int rowlen, uint8_t *val1, uint8_t *val2)
+ {
++	/* Keep intermediates local. The output bytes share the same sector
++	   buffer, but the P and Q tables only reference earlier data. */
+ 	int component;
+-	*val1 = *val2 = 0;
++	uint8_t a = 0, b = 0;
+ 	for (component = 0; component < rowlen; component++)
+ 	{
+-		*val1 ^= ecc_source_byte(sector, row[component]);
+-		*val2 ^= ecc_source_byte(sector, row[component]);
+-		*val1 = ecclow[*val1];
++		uint8_t value = ecc_source_byte(sector, row[component]);
++		a = ecclow[a ^ value];
++		b ^= value;
+ 	}
+-	*val1 = ecchigh[ecclow[*val1] ^ *val2];
+-	*val2 ^= *val1;
++	a = ecchigh[ecclow[a] ^ b];
++	*val1 = a;
++	*val2 = a ^ b;
+ }
+ 
+ /**
+diff --git a/core/deps/libchdr/src/libchdr_chd.c b/core/deps/libchdr/src/libchdr_chd.c
+index 913abaa..d1ba00d 100755
+--- a/core/deps/libchdr/src/libchdr_chd.c
++++ b/core/deps/libchdr/src/libchdr_chd.c
+@@ -2525,10 +2525,8 @@ static chd_error zlib_codec_init(void *codec, uint32_t hunkbytes)
+ 	else
+ 		err = CHDERR_NONE;
+ 
+-	/* handle an error */
+-	if (err != CHDERR_NONE)
+-		free(data);
+-
++	/* The inflater belongs to the containing CHD codec. On failure
++	   chd_open_file calls chd_close to release its allocated buffers. */
+ 	return err;
+ }
+ 
 diff --git a/core/hw/arm7/arm7.cpp b/core/hw/arm7/arm7.cpp
 index 86ba3ed..497adc8 100644
 --- a/core/hw/arm7/arm7.cpp
@@ -456,6 +506,120 @@ index 7b7e27c..1141d14 100644
  		_pvrrc=0;
  
  		if (do_swp && !swap_pending)
+diff --git a/core/hw/pvr/ta_ctx.h b/core/hw/pvr/ta_ctx.h
+index befdad4..0b07c61 100644
+--- a/core/hw/pvr/ta_ctx.h
++++ b/core/hw/pvr/ta_ctx.h
+@@ -19,11 +19,14 @@ struct Vertex
+ 
+ 	float u,v;
+ 
+-   // Two volumes format
++#ifndef RUNOUT_GLES
++   // The cabinet GLES backend only consumes the first volume.
++   // Other backends can use both sets of attributes.
+ 	u8 col1[4];
+ 	u8 spc1[4];
+ 
+ 	float u1,v1;
++#endif
+ };
+ 
+ struct PolyParam
+@@ -197,7 +200,8 @@ struct TA_context
+ 	void Alloc()
+ 	{
+       unsigned modtrig_size = 16384;
+-      unsigned    vert_size = 4*1024*1024; //up to 4 mb of vtx data/frame = ~ 96k vtx/frame
++      // Keep the original vertex count and overrun behavior with either layout.
++      const unsigned vert_size = (4*1024*1024 / 44) * sizeof(Vertex);
+       tad.Reset((u8*)OS_aligned_malloc(32, TA_DATA_SIZE));
+ 
+ 		rend.verts.InitBytes(vert_size,&rend.Overrun, "verts"); 
+diff --git a/core/hw/pvr/ta_vtx.cpp b/core/hw/pvr/ta_vtx.cpp
+index a233a62..767dcac 100644
+--- a/core/hw/pvr/ta_vtx.cpp
++++ b/core/hw/pvr/ta_vtx.cpp
+@@ -1045,7 +1045,9 @@ private:
+ 		vert_cvt_base;
+ 
+ 		vert_packed_color(col,BaseCol0);
++#ifndef RUNOUT_GLES
+ 		vert_packed_color(col1, BaseCol1);
++#endif
+ 	}
+ 
+ 	//(Non-Textured, Intensity,	with Two Volumes)
+@@ -1055,7 +1057,9 @@ private:
+ 		vert_cvt_base;
+ 
+ 		vert_face_base_color(BaseInt0);
++#ifndef RUNOUT_GLES
+ 		vert_face_base_color1(BaseInt1);
++#endif
+ 	}
+ 
+ 	//(Textured, Packed Color,	with Two Volumes)	
+@@ -1072,12 +1076,14 @@ private:
+ 	__forceinline
+ 		static void AppendPolyVertex11B(TA_Vertex11B* vtx)
+ 	{
++#ifndef RUNOUT_GLES
+ 		vert_res_base;
+ 
+ 		vert_packed_color(col1, BaseCol1);
+ 		vert_packed_color(spc1, OffsCol1);
+ 
+ 		vert_uv1_32(u1, v1);
++#endif
+ 	}
+ 
+ 	//(Textured, Packed Color, 16bit UV, with Two Volumes)
+@@ -1094,12 +1100,14 @@ private:
+ 	__forceinline
+ 		static void AppendPolyVertex12B(TA_Vertex12B* vtx)
+ 	{
++#ifndef RUNOUT_GLES
+ 		vert_res_base;
+ 
+ 		vert_packed_color(col1, BaseCol1);
+ 		vert_packed_color(spc1, OffsCol1);
+ 
+ 		vert_uv1_16(u1, v1);
++#endif
+ 	}
+ 
+ 	//(Textured, Intensity,	with Two Volumes)
+@@ -1116,12 +1124,14 @@ private:
+ 	__forceinline
+ 		static void AppendPolyVertex13B(TA_Vertex13B* vtx)
+ 	{
++#ifndef RUNOUT_GLES
+ 		vert_res_base;
+ 
+ 		vert_face_base_color1(BaseInt1);
+ 		vert_face_offs_color1(OffsInt1);
+ 
+ 		vert_uv1_32(u1,v1);
++#endif
+ 	}
+ 
+ 	//(Textured, Intensity, 16bit UV, with Two Volumes)
+@@ -1138,12 +1148,14 @@ private:
+ 	__forceinline
+ 		static void AppendPolyVertex14B(TA_Vertex14B* vtx)
+ 	{
++#ifndef RUNOUT_GLES
+ 		vert_res_base;
+ 
+ 		vert_face_base_color1(BaseInt1);
+ 		vert_face_offs_color1(OffsInt1);
+ 
+ 		vert_uv1_16(u1, v1);
++#endif
+ 	}
+ 
+ 	//Sprites
 diff --git a/core/hw/sh4/dyna/driver.cpp b/core/hw/sh4/dyna/driver.cpp
 index 86583b3..101a2c2 100644
 --- a/core/hw/sh4/dyna/driver.cpp
@@ -537,6 +701,64 @@ index 685a469..62514f7 100644
  	if (total_frames!=549300 || tracks.size()<3)
  		WARN_LOG(GDROM, "WARNING: chd: Total frames is wrong: %u frames in %zu tracks", total_frames, tracks.size());
  
+diff --git a/core/libretro-common/glsm/glsm.c b/core/libretro-common/glsm/glsm.c
+index 32d599a..aa5ab1e 100644
+--- a/core/libretro-common/glsm/glsm.c
++++ b/core/libretro-common/glsm/glsm.c
+@@ -201,6 +201,7 @@ struct gl_cached_state
+ 
+ static GLuint default_framebuffer;
+ static GLint glsm_max_textures;
++static unsigned glsm_texture_span;
+ struct retro_hw_render_callback hw_render;
+ static struct gl_cached_state gl_state;
+ 
+@@ -735,7 +736,12 @@ void rglBindTexture(GLenum target, GLuint texture)
+ #endif
+    glsm_ctl(GLSM_CTL_IMM_VBO_DRAW, NULL);
+    glBindTexture(target, texture);
+-   gl_state.bind_textures.ids[gl_state.active_texture] = texture;
++   if (gl_state.active_texture < (unsigned)glsm_max_textures)
++   {
++      gl_state.bind_textures.ids[gl_state.active_texture] = texture;
++      if (gl_state.active_texture >= glsm_texture_span)
++         glsm_texture_span = gl_state.active_texture + 1;
++   }
+ }
+ 
+ /*
+@@ -2716,6 +2722,13 @@ static void glsm_state_setup(void)
+    }
+ 
+    glGetIntegerv(GL_MAX_COMBINED_TEXTURE_IMAGE_UNITS, &glsm_max_textures);
++   glsm_texture_span = glsm_max_textures;
++#ifdef RUNOUT_GLES
++   /* Flycast uses texture, fog and palette. Extend the span on any higher
++    * binding, and leave untouched frontend units alone at handoff. */
++   if (glsm_texture_span > 3)
++      glsm_texture_span = 3;
++#endif
+ 
+    gl_state.bind_textures.ids           = (GLuint*)calloc(glsm_max_textures, sizeof(GLuint));
+ 
+@@ -2858,7 +2871,7 @@ static void glsm_state_bind(void)
+             gl_state.stencilfunc.ref,
+             gl_state.stencilfunc.mask);
+ 
+-   for (i = 0; i < glsm_max_textures; i ++)
++   for (i = 0; i < glsm_texture_span; i ++)
+    {
+       glActiveTexture(GL_TEXTURE0 + i);
+       glBindTexture(GL_TEXTURE_2D, gl_state.bind_textures.ids[i]);
+@@ -2913,7 +2926,7 @@ static void glsm_state_unbind(void)
+       glStencilFunc(GL_ALWAYS,0,1);
+ 
+    /* Clear textures */
+-   for (i = 0; i < glsm_max_textures; i ++)
++   for (i = 0; i < glsm_texture_span; i ++)
+    {
+       glActiveTexture(GL_TEXTURE0 + i);
+       glBindTexture(GL_TEXTURE_2D, 0);
 diff --git a/core/libretro/libretro.cpp b/core/libretro/libretro.cpp
 index ff18133..766fecc 100644
 --- a/core/libretro/libretro.cpp
@@ -1071,8 +1293,74 @@ index b720d10..f5e75ec 100644
  
  #ifdef HAVE_TEXUPSCALE
  			// xBRZ scaling
+diff --git a/core/rend/gles/glcache.h b/core/rend/gles/glcache.h
+index ae19b0c..ce71046 100644
+--- a/core/rend/gles/glcache.h
++++ b/core/rend/gles/glcache.h
+@@ -12,6 +12,7 @@ public:
+ 			if (texture != _texture) {
+ 				glBindTexture(target, texture);
+ 				_texture = texture;
++				_current_params = nullptr;
+ 			}
+ 		}
+ 		else
+@@ -48,7 +49,10 @@ public:
+ 		{
+ 			_texture_params.erase(textures[i]);
+ 			if (textures[i] == _texture)
++			{
+ 				_texture = 0;
++				_current_params = nullptr;
++			}
+ 		}
+ 		glDeleteTextures(n, textures);
+ 	}
+@@ -187,7 +191,11 @@ public:
+ 	{
+ 		if (target == GL_TEXTURE_2D && !_disable_cache)
+ 		{
+-			TextureParameters &cur_params = _texture_params[_texture];
++			// The four sampler parameters for one draw share a map entry.
++			// std::map retains its addresses until erase or clear.
++			if (!_current_params)
++				_current_params = &_texture_params[_texture];
++			TextureParameters &cur_params = *_current_params;
+ 			switch (pname) {
+ 			case GL_TEXTURE_MIN_FILTER:
+ 				if (cur_params._min_filter == (GLenum)param)
+@@ -224,6 +232,7 @@ public:
+ 
+ 	void Reset() {
+ 		_texture = 0xFFFFFFFFu;
++		_current_params = nullptr;
+ 		_texture_params.clear();
+ 		_src_blend_factor = 0xFFFFFFFFu;
+ 		_dst_blend_factor = 0xFFFFFFFFu;
+@@ -314,6 +323,7 @@ private:
+ 	GLuint _texture_ids[TEXTURE_ID_CACHE_SIZE];
+ 	GLuint _texture_cache_size;
+ 	std::map<GLuint, TextureParameters> _texture_params;
++	TextureParameters *_current_params;
+ 	bool _disable_cache;
+ };
+ 
+diff --git a/core/rend/gles/gldraw.cpp b/core/rend/gles/gldraw.cpp
+index 29a9539..c394955 100644
+--- a/core/rend/gles/gldraw.cpp
++++ b/core/rend/gles/gldraw.cpp
+@@ -611,7 +611,9 @@ void DrawStrips()
+ 				}
+ 				else
+ 				{
++#ifndef RUNOUT_GLES
+ 					SortPParams(previous_pass.tr_count, current_pass.tr_count - previous_pass.tr_count);
++#endif
+ 					DrawList<ListType_Translucent, true>(pvrrc.global_param_tr, previous_pass.tr_count, current_pass.tr_count - previous_pass.tr_count );
+ 				}
+ 			}
 diff --git a/core/rend/gles/gles.cpp b/core/rend/gles/gles.cpp
-index 86df5f2..bf8aba2 100644
+index 86df5f2..7f1a35f 100644
 --- a/core/rend/gles/gles.cpp
 +++ b/core/rend/gles/gles.cpp
 @@ -1,9 +1,16 @@
@@ -1355,7 +1643,40 @@ index 86df5f2..bf8aba2 100644
  
  	return true;
  }
-@@ -872,11 +989,8 @@ static bool RenderFrame(void)
+@@ -773,8 +890,32 @@ void vertex_buffer_unmap(void)
+ void DoCleanup() {
+ }
+ 
++#ifdef RUNOUT_GLES
++#include "strips.h"
++
++static void prepareTranslucentStrips()
++{
++	unsigned first = 0;
++	for (const RenderPass& pass : pvrrc.render_passes)
++	{
++		const unsigned count = pass.tr_count - first;
++		if (count > 1 && (!pass.autosort || settings.pvr.Emulation.AlphaSortMode != 0))
++		{
++			if (pass.autosort)
++				SortPParams(first, count);
++			if (!pvrrc.isRTT)
++				joinStrips(pvrrc.idx, pvrrc.global_param_tr.head() + first, count);
++		}
++		first = pass.tr_count;
++	}
++}
++#endif
++
+ static void upload_vertex_indices()
+ {
++#ifdef RUNOUT_GLES
++	prepareTranslucentStrips();
++#endif
+ 	if (gl.index_type == GL_UNSIGNED_SHORT)
+ 	{
+ 		static bool overrun;
+@@ -872,11 +1013,8 @@ static bool RenderFrame(void)
  
  	ShaderUniforms.PT_ALPHA=(PT_ALPHA_REF&0xFF)/255.0f;
  
@@ -1369,7 +1690,7 @@ index 86df5f2..bf8aba2 100644
  
  	//setup render target first
  	if (is_rtt)
-@@ -1065,8 +1179,15 @@ void rend_set_fb_scale(float x, float y)
+@@ -1065,8 +1203,15 @@ void rend_set_fb_scale(float x, float y)
  	fb_scale_y = y;
  }
  
@@ -1385,7 +1706,7 @@ index 86df5f2..bf8aba2 100644
     ctx->rend_inuse.lock();
  
     if (KillTex)
-@@ -1153,4 +1274,4 @@ struct glesrend : Renderer
+@@ -1153,4 +1298,4 @@ struct glesrend : Renderer
  	}
  };
  
@@ -1513,6 +1834,62 @@ index 0000000..5e79f66
 +    0x2050, 0x1102, 0x1112, // Sonic R and F355, warmed for every title.
 +};
 +static constexpr unsigned poolSize = sizeof(pool) / sizeof(pool[0]);
++}
+diff --git a/core/rend/gles/strips.h b/core/rend/gles/strips.h
+new file mode 100644
+index 0000000..41ec0ba
+--- /dev/null
++++ b/core/rend/gles/strips.h
+@@ -0,0 +1,50 @@
++#pragma once
++
++// Join adjacent translucent strips only after applying the game's requested
++// sort. The original index ranges remain intact for every other list and pass.
++static bool sameStripState(const PolyParam& a, const PolyParam& b)
++{
++	return !a.pcw.Volume && a.pcw.full == b.pcw.full && a.isp.full == b.isp.full
++		&& a.tsp.full == b.tsp.full && a.tcw.full == b.tcw.full
++		&& a.texid == b.texid && a.tileclip == b.tileclip;
++}
++
++static void joinStrips(List<u32>& indices, PolyParam *polys, unsigned count)
++{
++	PolyParam *last = nullptr;
++	const u32 *base = indices.head();
++	for (unsigned n = 0; n < count; ++n)
++	{
++		PolyParam& next = polys[n];
++		if (next.count < 3)
++			continue;
++		if (last && sameStripState(*last, next))
++		{
++			// Repeat endpoints to form zero-area triangles. Every original
++			// strip starts at an even offset so its winding is unchanged.
++			const u32 extra = 2 + (last->count & 1);
++			const bool copy = last->first + last->count != (u32)indices.used();
++			const u32 needed = (copy ? last->count : 0) + next.count + extra;
++			if (needed <= (u32)indices.avail)
++			{
++				u32 *out = indices.Append(needed);
++				if (copy)
++				{
++					memcpy(out, base + last->first, last->count * sizeof(u32));
++					last->first = out - base;
++					out += last->count;
++				}
++				const u32 end = out[-1];
++				*out++ = end;
++				*out++ = base[next.first];
++				if (extra == 3)
++					*out++ = base[next.first];
++				memcpy(out, base + next.first, next.count * sizeof(u32));
++				last->count += next.count + extra;
++				next.count = 0;
++				continue;
++			}
++		}
++		last = &next;
++	}
 +}
 diff --git a/runout-jit.ld b/runout-jit.ld
 new file mode 100644
