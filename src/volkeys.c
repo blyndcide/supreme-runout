@@ -1,12 +1,14 @@
 #include <alsa/asoundlib.h>
 #include <dirent.h>
 #include <fcntl.h>
+#include <limits.h>
 #include <linux/input.h>
 #include <poll.h>
 #include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/ioctl.h>
 #include <unistd.h>
 
 #ifndef VOL_DIR
@@ -104,6 +106,19 @@ static int adjust_lineout(int delta, int set_val, int toggle_mute) {
     return updated;
 }
 
+// A second reader of the wheel wakes on every steering and pedal event.
+// Keep combined devices and older drivers that cannot report key support.
+static int volume_input(int fd) {
+    enum { BITS = CHAR_BIT * sizeof(unsigned long) };
+    unsigned long keys[KEY_MAX / BITS + 1] = {0};
+    int n = ioctl(fd, EVIOCGBIT(EV_KEY, sizeof keys), keys);
+    if (n <= KEY_VOLUMEUP / CHAR_BIT) return 1;
+    const int codes[] = {KEY_VOLUMEDOWN, KEY_VOLUMEUP, KEY_MUTE};
+    for (unsigned i = 0; i < sizeof codes / sizeof *codes; ++i)
+        if (keys[codes[i] / BITS] & (1UL << (codes[i] % BITS))) return 1;
+    return 0;
+}
+
 int main(void) {
     signal(SIGTERM, on_sig);
     signal(SIGINT, on_sig);
@@ -118,10 +133,12 @@ int main(void) {
         struct dirent *de;
         while ((de = readdir(d)) != NULL && nfds < 16) {
             if (strncmp(de->d_name, "event", 5) != 0) continue;
-            char path[64];
-            snprintf(path, sizeof(path), "/dev/input/%s", de->d_name);
-            int fd = open(path, O_RDONLY | O_NONBLOCK);
+            int fd = openat(dirfd(d), de->d_name, O_RDONLY | O_NONBLOCK | O_CLOEXEC);
             if (fd >= 0) {
+                if (!volume_input(fd)) {
+                    close(fd);
+                    continue;
+                }
                 pfds[nfds].fd = fd;
                 pfds[nfds].events = POLLIN;
                 nfds++;
@@ -134,6 +151,14 @@ int main(void) {
         int r = poll(pfds, (nfds_t)nfds, 1000);
         if (r <= 0) continue;
         for (int i = 0; i < nfds; i++) {
+            if (pfds[i].revents & (POLLERR | POLLHUP | POLLNVAL)) {
+                // A disconnected input otherwise keeps poll() ready forever.
+                close(pfds[i].fd);
+                --nfds;
+                pfds[i] = pfds[nfds];
+                --i;
+                continue;
+            }
             if (!(pfds[i].revents & POLLIN)) continue;
             struct input_event ev;
             while (read(pfds[i].fd, &ev, sizeof(ev)) == (ssize_t)sizeof(ev)) {
