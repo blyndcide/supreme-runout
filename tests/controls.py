@@ -37,6 +37,10 @@ with tempfile.TemporaryDirectory() as tmp:
         assert match and len(actions)==9 and actions[0] in ('Steer', 'Steer / browse menus'), name
         assert max(map(len,actions))<=24 and len(tip)<72, name
     assert result['Crazy Taxi'][1][3:6] == ['Drive','Reverse','Next pause option']
+    assert result['Crazy Taxi'][1][6:8] == ['Drive / B','Reverse / A']
+    assert result['4 Wheel Thunder'][1][2] == 'Brake / reverse'
+    assert result['Exhibition of Speed'][1][5:8] == ['Upshift','Change view','Downshift / confirm']
+    assert result['POD Speedzone'][1][5:8] == ['Handbrake','Use power-up / back','Boost / confirm']
     assert result['Jambo! Safari (NAOMI)'][1][3:5] == ['Throw rope','Reel in']
     assert result['South Park Rally'][1][5:8] == ['Use pickup','Throw race item','Cycle pickups']
     assert result['Pole Position'][1][3:5] == ['Low gear','High gear']
@@ -47,6 +51,8 @@ with tempfile.TemporaryDirectory() as tmp:
         assert result[title][1][1:3]==['Accelerate','Brake'], title
     assert result['South Park Rally (N64)'][1][6]=='Reverse'
     assert result['Road Rash 64'][1][5]=='Wheelie'
+    assert result['California Speed'][1][5] == 'Change view'
+    assert doc['profiles']['n64-california-speed']['map'][5] == 9
     assert result['Chocobo Racing'][1][7]=='Brake / confirm'
     _, actions, hint = result['Road and Track Presents - The Need for Speed']
     assert actions[6:8] == ['Downshift / reverse', 'Upshift / drive']
