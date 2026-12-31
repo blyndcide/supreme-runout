@@ -1,5 +1,5 @@
 #!/bin/sh
-# Import only known firmware files, never replace writable flash on reboot.
+# Import known firmware and link optional arcade samples.
 root=${1:-/mnt}
 install_once() {
     src=$root/roms/bios/$1
@@ -22,4 +22,12 @@ for archive in naomi.zip awbios.zip; do
 done
 for bios in scph5500.bin scph5501.bin scph5502.bin; do
     install_once "$bios" system 524288
+done
+
+# Both Pole Position drivers look under the first game's sample name.
+samples=$root/system/mame2003/samples/polepos
+for wav in pp2_17.wav pp2_18.wav; do
+    src=$root/roms/samples/polepos/$wav
+    [ -s "$src" ] && [ ! -e "$samples/$wav" ] && [ ! -L "$samples/$wav" ] || continue
+    mkdir -p "$samples" && ln -s "$src" "$samples/$wav"
 done

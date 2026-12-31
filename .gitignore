@@ -37,6 +37,7 @@
 !/GAMES/*/*/cover.jpg
 !/GAMES/*/*/.gitkeep
 !/GAMES/bios/.gitkeep
+!/GAMES/samples/polepos/.gitkeep
 !/SYSTEM/sdcard_update
 !/SYSTEM/sdcard_update.sh
 !/SYSTEM/sdl/*.sh

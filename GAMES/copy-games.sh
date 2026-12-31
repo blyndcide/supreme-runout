@@ -182,6 +182,10 @@ files() {
     copy 'dblaxle.zip' 'mame2003/Double Axle'
     copy 'polepos.zip' 'mame2003/Pole Position'
     copy 'polepos2.zip' 'mame2003/Pole Position II'
+
+    # Optional effects shared by both Pole Position games.
+    copy 'pp2_17.wav' 'samples/polepos'
+    copy 'pp2_18.wav' 'samples/polepos'
 }
 
 copy() {

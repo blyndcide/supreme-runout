@@ -29,5 +29,20 @@ with tempfile.TemporaryDirectory() as d:
  subprocess.run(['sh','SYSTEM/sdl/bios.sh',d],check=True)
  assert flash.read_bytes()==b'x'*131072
  print('PASS late BIOS import and flash preservation')
+ samples=root/'system/mame2003/samples/polepos'
+ assert not samples.exists()
+ sounds=root/'roms/samples/polepos'
+ sounds.mkdir(parents=True)
+ for wav in ('pp2_17.wav','pp2_18.wav'):
+  (sounds/wav).write_text(wav)
+ subprocess.run(['sh','SYSTEM/sdl/bios.sh',d],check=True)
+ for wav in ('pp2_17.wav','pp2_18.wav'):
+  assert (samples/wav).samefile(sounds/wav)
+ (samples/'pp2_17.wav').unlink()
+ (samples/'pp2_17.wav').write_text('custom')
+ subprocess.run(['sh','SYSTEM/sdl/bios.sh',d],check=True)
+ assert (samples/'pp2_17.wav').read_text()=='custom'
+ assert (samples/'pp2_18.wav').samefile(sounds/'pp2_18.wav')
+ print('PASS shared MAME sample links, repeat boot and existing samples')
  assert '--appendconfig' in check('flycast-lite','low');assert check('retroarch','native')==['--config',d+'/retroarch.cfg']
  print('PASS launch, quoted path, Lite with and without BIOS, low, RetroArch')

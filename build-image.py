@@ -91,7 +91,7 @@ def filesystems(tmp, image, compact):
                 else ['-c', '32', '-H', '2048'])
     run('mformat', '-i', fat, '-F', '-v', 'GAMES', *geometry, '::')
     platforms = 'dreamcast n64 psp ps1 mame2003 fbneo'.split()
-    for folder in platforms + ['bios']:
+    for folder in platforms + ['bios', 'samples', 'samples/polepos']:
         run('mmd', '-i', fat, '::/' + folder)
     files = ['games.json', 'copy-games.sh']
     if compact:
@@ -104,7 +104,7 @@ def filesystems(tmp, image, compact):
     # archives can share a folder, and a game need not have artwork.
     catalog = json.loads((tmp / 'games.json').read_text())
     rows = (tmp / 'copy-games.sh').read_text().splitlines()
-    folders = {shlex.split(row)[2] for row in rows if row.strip().startswith('copy ')} - {'bios'}
+    folders = {shlex.split(row)[2] for row in rows if row.strip().startswith('copy ')} - {'bios', 'samples/polepos'}
     if len(folders) != len(catalog) or {Path(f).name for f in folders} != set(catalog):
         raise ValueError('Game folder list does not match games.json')
     for folder in sorted(folders):

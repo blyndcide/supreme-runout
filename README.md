@@ -131,6 +131,8 @@ If your games already work, keep their ZIPs together. Older split sets can depen
 
 On Linux, run `sh copy-games.sh` from the GAMES drive. Put the ZIPs in one source folder and review the list before copying. The script skips existing nonempty files. See [the copy list](GAMES/copy-games.sh) for all supported filenames.
 
+**Optional Pole Position sounds** — Both games share `pp2_17.wav` (explosion) and `pp2_18.wav` (tire screech). Put the two WAVs in `GAMES/samples/polepos/` or alongside your ZIPs in the copier’s source folder. Keep the game ZIPs intact. The sample files are not included in the image.
+
 Press **left orange** to insert a coin. On two-speed games, push the shifter up for low and pull down for high. F1 Exhaust Note and OutRunners use separate downshift and upshift inputs. The **red shifter button** activates boost in Super Hang-On, Full Throttle and Super Chase, and sounds the horn in Big Run.
 
 - **Crazy Taxi (NAOMI):** Put the unmodified split set `crzytaxi.zip` in `dreamcast/Crazy Taxi (NAOMI)/` and `naomi.zip` in `bios/` on GAMES. Keep both zipped. For Dreamcast, use `dreamcast/Crazy Taxi/crazytaxi.chd` instead.

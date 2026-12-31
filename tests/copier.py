@@ -37,6 +37,8 @@ with tempfile.TemporaryDirectory() as tmp:
     (src / racing).write_bytes(b'game')
     (src / 'scph5501.bin').write_bytes(bytes(524288))
     (src / 'dc_boot.bin').write_bytes(bytes(2097152))
+    for wav in ('pp2_17.wav', 'pp2_18.wav', 'unrelated.wav'):
+        (src / wav).write_text(wav)
     def run():
         subprocess.run(['sh', script], input=f'{src}\ny\n\n', text=True, check=True)
     run()
@@ -78,6 +80,12 @@ with tempfile.TemporaryDirectory() as tmp:
     for title, filename in [('Pole Position', 'polepos.zip'), ('Pole Position II', 'polepos2.zip')]:
         assert (card / 'mame2003' / title / filename).is_file()
     print('PASS one standalone ZIP per arcade game, no split companions or alternate sets')
+    sounds = card / 'samples/polepos'
+    assert {w.relative_to(card) for w in card.rglob('*.wav')} == {
+        Path('samples/polepos/pp2_17.wav'), Path('samples/polepos/pp2_18.wav')}
+    for wav in sounds.glob('*.wav'):
+        assert wav.read_text() == wav.name
+    print('PASS one shared pair of Pole Position sound effects')
     for name in ('random.zip', 'fzerox.z64', 'diddyracing.z64', 'daytona.cdi'):
         assert not list(card.rglob(name)), name
     empty = card / 'fbneo/Out Run (Rev B)/outrun.zip'

@@ -1,5 +1,9 @@
 # Supreme Runout changelog
 
+## Unreleased
+
+- Pole Position and Pole Position II can share optional explosion and tire screech WAVs in `GAMES/samples/polepos/`. The copier installs both files when available.
+
 ## 1.12
 
 - The arcade copier now uses one Full Non-Merged ZIP per game. Pole Position uses `polepos.zip` and Pole Position II uses `polepos2.zip`. Existing split sets still work with their companion files.

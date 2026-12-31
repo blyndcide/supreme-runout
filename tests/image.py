@@ -35,16 +35,17 @@ def verify(image):
     if compact:
         root_files.add(NOTICE)
     assert names == {'::/' + f.lower() for f in root_files} | {'::/' + d + '/' for d in
-                     'bios dreamcast n64 psp ps1 mame2003 fbneo controlremaps gameoverrides'.split()}, names
+                     'bios samples dreamcast n64 psp ps1 mame2003 fbneo controlremaps gameoverrides'.split()}, names
     entries = out('mdir', '-b', '-s', '-i', drive, '::/').splitlines()
     assert [x.lower() for x in entries if x.lower().startswith('::/bios/')] == ['::/bios/']
+    assert {x for x in entries if x.startswith('::/samples/')} == {'::/samples/', '::/samples/polepos/'}
     assert out('mtype', '-i', drive, '::/copy-games.sh') == Path('GAMES/copy-games.sh').read_text()
     assert json.loads(out('mtype', '-i', drive, '::/games.json')) == json.loads(Path('GAMES/games.json').read_text())
     catalog = json.loads(Path('GAMES/games.json').read_text())
     files = {line[3:] for line in entries
              if line.startswith('::/') and not line.endswith('/')}
     folders = [entry[3:-1] for entry in entries if entry.endswith('/') and entry.count('/') == 3
-               and not entry.startswith(('::/ControlRemaps/', '::/GameOverrides/'))]
+               and not entry.startswith(('::/ControlRemaps/', '::/GameOverrides/', '::/samples/'))]
     assert len(folders) == len(catalog), (len(folders), len(catalog))
     assert {Path(name).name for name in folders} == set(catalog)
     tracked = out('git', 'ls-files', '-z', '--', 'GAMES').strip('\0').split('\0')
