@@ -183,13 +183,35 @@ Keep the matching game remaps with both cores. Lever up selects low and down sel
 
 - [RetroArch](https://github.com/libretro/RetroArch/tree/d9b9d6edd114627615f8de2844e45d76a63d41f7): `patches/retroarch.patch` adds Mali framebuffer overrides and game-only control saves and portable per-game overrides. Core `.cfg` and `.opt` files stay on SYSTEM. Core remaps provide initial values, never the save destination.
 - [Flycast](https://github.com/libretro/flycast/tree/8e4fa54e26232d6d54d3b0adca163ae7e617b9bd): `patches/flycast.patch` adds two-session MIL-CD support, a separate core name, cabinet inputs, sparse NAOMI loading and shared shader warmup. Set `FLYCAST_SRC` to the patched checkout and run `./build-flycast.sh` with the above toolchain and target libmali. Install the resulting `flycast_libretro.so` from the parent of the checkout in `runtime/flycast-lite/`.
-- [PPSSPP](https://github.com/hrydgard/ppsspp/tree/f693ca18084e0860948d8d0312bce69a0c85d01f): `patches/ppsspp.patch` includes ARM compatibility, shader cache and rendering fixes and additional CPU clocks.
+- [PPSSPP v1.17.1](https://github.com/hrydgard/ppsspp/tree/d479b74ed9c3e321bc3735da29bc125a2ac3b9b2) uses `patches/ppsspp-1.17.1.patch`. The older experiment in `patches/ppsspp.patch` targets [a different revision](https://github.com/hrydgard/ppsspp/tree/f693ca18084e0860948d8d0312bce69a0c85d01f). Apply only the versioned patch for this build.
+
+### Burnout Legends on PPSSPP
+
+From the repository root, with the ARM hard-float toolchain on PATH, `BOARD_SYSROOT` set and CMake and Ninja installed, build in a scratch directory.
+
+```sh
+repo=$PWD
+work=$(mktemp -d)
+(
+    set -e
+    cd "$work"
+    git clone --branch v1.17.1 --depth 1 --recurse-submodules --shallow-submodules https://github.com/hrydgard/ppsspp.git
+    git -C ppsspp apply "$repo/patches/ppsspp-1.17.1.patch"
+    bash "$repo/sources/build-ppsspp.sh"
+)
+```
+
+Install `$work/ppsspp_libretro.so` in `runtime/cores/` and update `runtime.sha256`. Keep the matching [VFPU math tables](https://github.com/hrydgard/ppsspp/tree/v1.17.1/assets/vfpu) in `runtime/system/PPSSPP/vfpu/`. PSP flash fonts are omitted.
+
+The US disc (`ULUS10025`) uses specialized lighting and texture shaders on GLES. Its bundled `system/PPSSPP/ULUS10025.glshadercache` contains only shader identifiers and program pairs recorded during test runs using the cabinet's graphics feature flags. PPSSPP checks the version and graphics flags before compiling these programs on the device. A compatible player cache takes priority. PPSSPP can still compile additional effects during play and save its own cache. Leave the bundled list separate from player saves.
+
+Check the race start, traffic collisions, Impact Time and recovery on Interstate Loop. Repeat after exiting normally to exercise the player cache. Compare the same car and track. Desktop rendering timings cannot establish Mali frame rates.
 
 ## Layout
 
 `GAMES` maps to FAT32 partition 1. `SYSTEM` maps to ext4 logical partition 5, mounted at `/mnt`. Preserve the empty `sdcard_update` marker and executable script. Create the `roms` mount point and writable save and state directories, including the separate Flycast Lite directories. The builder supplies the runtime. Users add their own firmware under `GAMES/bios/` (see README). Flycast Lite uses `SYSTEM/flycast-lite/system/dc/dc_boot.bin` if present and ReIOS otherwise.
 
-The pinned runtime uses PPSSPP v1.17.1. Keep the [matching VFPU math tables](https://github.com/hrydgard/ppsspp/tree/v1.17.1/assets/vfpu) in `runtime/system/PPSSPP/vfpu/`. The emulator loads these on demand for PSP vector math. The PPSSPP patch above is experimental. PSP flash fonts are omitted. Review noncommercial restrictions (including FBNeo and MAME 2003) before publishing the repository.
+Review noncommercial restrictions (including FBNeo and MAME 2003) before publishing the repository.
 
 The SD image belongs in GitHub Releases, not in this repository. Build it from a clean filesystem, not a used card. Confirm redistribution rights for cover art before publishing. Review component licenses and package required notices and corresponding source before distribution.
 

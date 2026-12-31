@@ -1,6 +1,7 @@
 """Verify the cabinet presets, release binaries and their source distributions."""
 from pathlib import Path
 import re
+import struct
 import tarfile
 
 psp = Path('runtime/cores/ppsspp_libretro.so').read_bytes()
@@ -8,6 +9,22 @@ tables = set(re.findall(rb'vfpu/(vfpu_[a-z0-9_]+\.dat)', psp))
 shipped = {f.name.encode() for f in Path('runtime/system/PPSSPP/vfpu').glob('*.dat') if f.stat().st_size}
 assert tables and tables == shipped
 print('PASS PPSSPP math tables match the ARM core')
+
+# PPSSPP v1.17.1 saves shader IDs, followed by vertex/fragment pairs.
+# Reject incomplete lists, extra data and caches for a desktop GPU.
+name = 'ULUS10025.glshadercache'
+assert name.encode() in psp and b'v1.17.1' in psp
+seed = (Path('runtime/system/PPSSPP') / name).read_bytes()
+magic, version, flags, depth, nv, nf, pairs = struct.unpack_from('<7I', seed)
+assert (magic, version, flags, depth) == (0x83277592, 36, 0x11ac98, 0)
+assert (nv, nf, pairs) == (13, 34, 48)
+assert len(seed) == 28 + 8 * (nv + nf + 2 * pairs)
+vs = set(struct.unpack_from(f'<{nv}Q', seed, 28))
+fs = set(struct.unpack_from(f'<{nf}Q', seed, 28 + 8 * nv))
+linked = set(struct.iter_unpack('<QQ', seed[28 + 8 * (nv + nf):]))
+assert (len(vs), len(fs), len(linked)) == (nv, nf, pairs)
+assert {v for v, f in linked} == vs and {f for v, f in linked} == fs
+print('PASS Burnout Legends shader IDs and 48 linked programs')
 
 config = Path('SYSTEM/config')
 fbneo = config / 'FinalBurn Neo'

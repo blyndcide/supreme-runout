@@ -1,0 +1,74 @@
+diff --git a/Common/Math/math_util.cpp b/Common/Math/math_util.cpp
+index 9b1a59a..ae3b35b 100644
+--- a/Common/Math/math_util.cpp
++++ b/Common/Math/math_util.cpp
+@@ -2,7 +2,7 @@
+ #include <stdlib.h>
+ 
+ // QNX can only use RunFast mode and it is already the default.
+-#if defined(__ARM_ARCH_7A__)
++#if defined(__ARM_ARCH_7A__) || (defined(__arm__) && defined(__ARM_ARCH) && __ARM_ARCH >= 7)
+ // Enables 'RunFast' VFP mode.
+ void EnableFZ() {
+ 	int x;
+diff --git a/GPU/GLES/GPU_GLES.cpp b/GPU/GLES/GPU_GLES.cpp
+index eed544a..a10522c 100644
+--- a/GPU/GLES/GPU_GLES.cpp
++++ b/GPU/GLES/GPU_GLES.cpp
+@@ -95,8 +95,11 @@ GPU_GLES::GPU_GLES(GraphicsContext *gfxCtx, Draw::DrawContext *draw)
+ 			File::CreateFullPath(GetSysDirectory(DIRECTORY_APP_CACHE));
+ 			shaderCachePath_ = GetSysDirectory(DIRECTORY_APP_CACHE) / (discID + ".glshadercache");
+ 			// Actually precompiled by IsReady() since we're single-threaded.
+-			File::IOFile f(shaderCachePath_, "rb");
+-			if (f.IsOpen()) {
++			// Prefer the player's cache, which may cover additional tracks.
++			auto loadPrograms = [&](const Path &path) {
++				File::IOFile f(path, "rb");
++				if (!f.IsOpen())
++					return false;
+ 				if (shaderManagerGL_->LoadCacheFlags(f, &drawEngine_)) {
+ 					if (drawEngineCommon_->EverUsedExactEqualDepth()) {
+ 						sawExactEqualDepth_ = true;
+@@ -105,10 +108,15 @@ GPU_GLES::GPU_GLES(GraphicsContext *gfxCtx, Draw::DrawContext *draw)
+ 					// We're compiling now, clear if they changed.
+ 					gstate_c.useFlagsChanged = false;
+ 
+-					if (shaderManagerGL_->LoadCache(f))
+-						NOTICE_LOG(G3D, "Precompiling the shader cache from '%s'", shaderCachePath_.c_str());
++					if (shaderManagerGL_->LoadCache(f)) {
++						NOTICE_LOG(G3D, "Precompiling the shader cache from '%s'", path.c_str());
++						return true;
++					}
+ 				}
+-			}
++				return false;
++			};
++			if (!loadPrograms(shaderCachePath_) && discID == "ULUS10025")
++				loadPrograms(g_Config.internalDataDirectory / "ULUS10025.glshadercache");
+ 		} else {
+ 			INFO_LOG(G3D, "Shader cache disabled. Not loading.");
+ 		}
+@@ -198,6 +206,10 @@ u32 GPU_GLES::CheckGPUFeatures() const {
+ 			features |= GPU_ROUND_DEPTH_TO_16BIT;
+ 		}
+ 	}
++	// Burnout Legends repeatedly uses the same lighting and texture modes.
++	// Specialize them so the driver doesn't need the general shader's branches.
++	if (g_paramSFO.GetDiscID() == "ULUS10025")
++		features &= ~(GPU_USE_LIGHT_UBERSHADER | GPU_USE_FRAGMENT_UBERSHADER);
+ 	return features;
+ }
+ 
+diff --git a/ppsspp_config.h b/ppsspp_config.h
+index dd9855f..bdba083 100644
+--- a/ppsspp_config.h
++++ b/ppsspp_config.h
+@@ -36,7 +36,7 @@
+     #define PPSSPP_ARCH_ARM 1
+     #define PPSSPP_ARCH_32BIT 1
+ 
+-    #if defined(__ARM_ARCH_7__) || \
++    #if (defined(__ARM_ARCH) && __ARM_ARCH >= 7) || defined(__ARM_ARCH_7__) || \
+       defined(__ARM_ARCH_7A__) || \
+       defined(__ARM_ARCH_7S__)
+         #define PPSSPP_ARCH_ARMV7 1

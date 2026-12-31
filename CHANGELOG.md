@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Burnout Legends (US) uses simpler lighting and texture shaders. PPSSPP can compile 48 known shader combinations at startup to reduce hitches around race starts and crashes.
 - Gas and brake now use the full meter in Controls check. The raw readings and in-game controls are unchanged.
 - Centered game titles under the cover and made the red shifter button easier to distinguish from the orange buttons. System opens without scanning the SD card for free space.
 - In Toy Story Racer on PlayStation, red now chooses New Game and gas chooses 1 Player. Triangle and Circle are both on buttons.

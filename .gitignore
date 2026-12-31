@@ -31,6 +31,7 @@
 !/patches/*.patch
 !/sources/README.md
 !/sources/build-core.sh
+!/sources/build-ppsspp.sh
 !/sources/build-retroarch.sh
 !/sources/fbneo.tar.gz
 !/sources/mame2003.tar.gz
@@ -40,6 +41,7 @@
 !/runtime/system/Mupen64plus/shaders/GLideN64.*.GLES.keys
 !/runtime/system/Mupen64plus/shaders/GLideN64.*.GLES.shaders
 !/runtime/system/PPSSPP/vfpu/vfpu_*.dat
+!/runtime/system/PPSSPP/ULUS10025.glshadercache
 !/sources/SHA256SUMS
 !/build-flycast.sh
 !/GAMES/games.json

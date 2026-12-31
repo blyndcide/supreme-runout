@@ -44,6 +44,7 @@ test: build/selector
 	python3 tests/notice.py
 	python3 tests/storage.py
 	bash -n sources/build-core.sh
+	bash -n sources/build-ppsspp.sh
 	bash -n sources/build-retroarch.sh
 	@for f in SYSTEM/sdcard_update.sh SYSTEM/sdl/*.sh; do sh -n "$$f" || exit 1; done
 	bash -n build-flycast.sh

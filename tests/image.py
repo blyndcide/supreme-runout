@@ -89,6 +89,10 @@ def verify(image):
         data = sp.check_output(['debugfs', '-R', f'cat /{shader_dir}/{name}', block], stderr=sp.PIPE)
         assert data == sp.check_output(['git', 'show', f':runtime/{shader_dir}/{name}']), name
     print(f'PASS {len(keys)} N64 shader lists and {len(binaries)} Mali caches match source')
+    for name in ('cores/ppsspp_libretro.so', 'system/PPSSPP/ULUS10025.glshadercache'):
+        data = sp.check_output(['debugfs', '-R', f'cat /{name}', block], stderr=sp.PIPE)
+        assert data == sp.check_output(['git', 'show', f':runtime/{name}']), name
+    print('PASS packaged PPSSPP core and Burnout Legends shader list match source')
     saves = 'flycast-lite/saves/reicast'
     listing = out('debugfs', '-R', f'ls -p /{saves}', block)
     names = {line.split('/')[5] for line in listing.splitlines() if line} - {'.', '..'}
