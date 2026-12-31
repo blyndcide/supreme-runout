@@ -61,6 +61,18 @@ The script uses ordinary zlib for data and allows CD FLAC for audio. It checks e
 
 ### Arcade ROM compatibility
 
+#### Check an arcade ZIP
+
+Download [check-arcade.py](tools/check-arcade.py) and run it on your computer with Python 3.8 or later. Give it one ZIP, a folder of ZIPs or the root of the GAMES drive.
+
+```sh
+python3 check-arcade.py "/path/to/polepos.zip"
+```
+
+It checks the required contents of the 25 standalone FBNeo and MAME 2003 sets in the copier. It ignores optional chips, extra files and unrelated games. A match confirms the expected data inside the ZIP. Older split sets and alternate Double Axle revisions can play even if they differ from these references.
+
+#### Reference data
+
 Use one Full Non-Merged ZIP per game when testing the `fbneo` and `mame2003` folders. Match the contents to the pinned core’s ROM definitions. For MAME 2003 use [the 0.78 reference XML](https://github.com/libretro/mame2003-libretro/blob/6db8b53904ec210b09f998b9e2299d650c6d7614/metadata/mame2003.xml). For FBNeo use the arcade DAT generated from [1.0.0.03 build e1be567](https://github.com/libretro/FBNeo/tree/e1be567154d9257682073ab3c83c8869659a6736). Check the size and CRC32 of each ROM inside the ZIP, plus SHA-1 where supplied. ZIP compression and timestamps can change the archive hash.
 
 Test each ZIP in its own game folder without parent or sibling ZIPs. The MAME core still supports older split Pole Position sets through `polepos1.zip`, but the copier only installs `polepos.zip` and `polepos2.zip` in their respective folders.

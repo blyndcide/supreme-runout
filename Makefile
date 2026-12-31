@@ -37,6 +37,7 @@ test: build/selector
 	python3 tests/n64.py
 	python3 tests/texture_rows.py
 	python3 tests/arcade.py
+	python3 tests/check_arcade.py
 	python3 tests/mame2003_racing.py
 	python3 tests/fbneo_render.py
 	python3 tests/steering.py

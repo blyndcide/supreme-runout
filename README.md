@@ -135,6 +135,8 @@ For the preconfigured FBNeo and MAME 2003 games, use **standalone (Full Non-Merg
 
 **If a game won’t start**, check the set version and folder above. Different sets can use the same ZIP name. Renaming a ZIP won’t change the files inside. Back up and move the old ZIPs out of that game’s folder before trying a replacement.
 
+The optional [offline ZIP checker](BUILD.md#check-an-arcade-zip) lists missing or mismatched files without changing your games.
+
 If your games already work, keep their ZIPs together. Older split sets can depend on companion files.
 
 On Linux, run `sh copy-games.sh` from the GAMES drive. Put the ZIPs in one source folder and review the list before copying. The script skips existing nonempty files. See [the copy list](GAMES/copy-games.sh) for all supported filenames.
