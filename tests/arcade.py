@@ -54,8 +54,8 @@ south_park = (n64 / 'South Park Rally.opt').read_text().splitlines()
 assert south_park == [on if line == off else line for line in defaults]
 print('PASS South Park Rally N64 enables fragment depth writes and keeps other defaults')
 taxi = Path('GAMES/ControlRemaps/FlycastLite/crazytaxi.rmp').read_text().splitlines()
-# Pull down for Drive (B), push up for Reverse / confirm (A). Orange moves in menus.
-for button, target in [('x', -1), ('up', 0), ('down', 8), ('a', 18), ('b', 19)]:
+# Flycast maps RetroPad A (8) to Dreamcast B (Drive), B (0) to A (Reverse).
+for button, target in [('x', 0), ('up', 8), ('down', 0), ('a', 18), ('b', 19)]:
     assert f'input_player1_btn_{button} = "{target}"' in taxi, button
 sonic = Path('GAMES/ControlRemaps/FlycastLite/sonicr.rmp').read_text().splitlines()
 for button, target in [('r2', 8), ('x', 0), ('l2', -1), ('b', 12), ('a', 13), ('l', 12), ('r', 13)]:

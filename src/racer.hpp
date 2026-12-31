@@ -481,6 +481,7 @@ namespace chord {
 constexpr int first = 302, second = 462, plus = (first + second) / 2;
 constexpr int exitRow = 649, remapRow = 733, labelGap = 42;
 constexpr int radius = 26, half = radius + 6;
+constexpr char remapHint[] = "In game, hold Music and press Start.";
 } // namespace chord
 
 static void howto(const Game &game, const controls::Guide &guide, bool automatic) {
@@ -499,7 +500,7 @@ static void howto(const Game &game, const controls::Guide &guide, bool automatic
     if (count == 0) {
         wheel(909, 369, 52, cyan);
         type("Check your control layout", 909, 491, 34, 634, white);
-        type("Hold Music and press Start in game.", 909, 558, 25, 634, muted);
+        type(chord::remapHint, 909, 558, 25, 634, muted);
         type("Choose Controls, then Port 1 Controls.", 909, 603, 25, 634, muted);
     }
     int step = min(91, (bottom - 260) / max(1, count)), j = 0;
@@ -515,8 +516,8 @@ static void howto(const Game &game, const controls::Guide &guide, bool automatic
     auto img = coverImage(game.art);
     cover(img, 25, 182, 519, 358);
     box(25, 556, 519, 357, blue);
-    type("IN GAME", 49, 590, 24, 215, white, Left);
-    box(177, 589, 338, 2, rule);
+    type("IN GAME ONLY", 49, 590, 24, 215, gold, Left);
+    box(249, 589, 266, 2, rule);
     type("Exit game", 49, chord::exitRow, 25, 200, white, Left);
     type("Remap", 49, chord::remapRow, 25, 200, white, Left);
     for (int row : {chord::exitRow, chord::remapRow}) type("+", chord::plus, row, 27, 27, muted);
@@ -527,9 +528,9 @@ static void howto(const Game &game, const controls::Guide &guide, bool automatic
     type("PRESS START", chord::first, below, 16, 130, white);
     type("HOLD FIRST", chord::second, below, 16, 116, muted);
     box(48, 797, 468, 2, rule);
-    type("Quick Menu  >  Controls  >  Port 1 Controls", 284, 830, 21, 478, cyan);
-    type("Changes take effect immediately", 284, 867, 19, 473, white);
-    type("and are saved on exit.", 284, 891, 19, 473, white);
+    type(chord::remapHint, 284, 822, 22, 478, white);
+    type("Quick Menu  >  Controls  >  Port 1 Controls", 284, 854, 21, 478, cyan);
+    type("Changes apply immediately and save on exit.", 284, 888, 19, 478, white);
     box(24, 937, 1232, 2, rule);
     if (automatic) {
         type("Press a control to take over", 42, 979, 28, 730, white, Left);

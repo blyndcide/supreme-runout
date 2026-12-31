@@ -120,7 +120,8 @@ int main(int argc, char **argv) {
             assert(info.platform == "Flycast arcade" && info.actions[6] == "Insert coin");
             added.rom = "dreamcast/Custom/added.chd";
             auto disc = controls::lookup(added, argv[1], data);
-            assert(disc.standard && disc.platform == "Dreamcast" && disc.actions[6] == "D-pad up");
+            assert(disc.standard && disc.platform == "Dreamcast" && disc.actions[3] == "D-pad up");
+            assert(disc.actions[4] == "D-pad down" && disc.actions[5] == "A" && disc.actions[6] == "B");
             howto(added, disc, false);
         }
         howto(added, info, false);

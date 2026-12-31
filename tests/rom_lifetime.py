@@ -90,7 +90,8 @@ with tempfile.TemporaryDirectory() as folder:
         assert all(f.read_bytes() == contents for f, contents in templates.items())
         return saved
 
-    remap('Disc.chd', 4)
+    disc = remap('Disc.chd', 8)
+    assert 'input_player1_btn_x = "0"' in disc.read_text().splitlines()
     remap('Arcade.ZIP', 2)
     custom = remap('Racer.zip', 2)
     custom.write_text('input_player1_btn_b = "10"\n')

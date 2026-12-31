@@ -70,11 +70,15 @@ Use `GAMES/bios/` for PlayStation, Dreamcast, NAOMI and Atomiswave firmware. You
 
 Check the guide before each game. The **shifter** can change gears, use items or attack. In many games the **orange buttons** move up and down in menus. When the guide lists **Music**, press the yellow button by itself for that action. The [in-game shortcuts](#remap-controls) still work. See [examples by game](CONTROLS.md).
 
+If a Dreamcast menu asks you to press **A**, use the control marked **(A)** on the guide. For newly added Dreamcast discs, use the **shifter** to move up and down, **red** to select and **left orange** to go back.
+
 To play the factory games, select **Return to OutRun Supreme** or power off and remove the card.
 
 ### PlayStation
 
 Use the wheel to steer. Most games use **gas** to confirm. In Chocobo Racing, press **brake** to confirm. In R4, press **red** to confirm and **gas** to cancel.
+
+In **Toy Story Racer**, press **red (Triangle)** for New Game, then tap **gas (X)** for 1 Player. Gas on the first screen chooses Load Game.
 
 **Reverse depends on the game.** In Gran Turismo and Gran Turismo 2 Simulation, stop and hold **left orange**. In Gran Turismo 2 Arcade, hold **Music** instead. Left orange is the emergency brake in Arcade. In Driver, keep the **brake pedal** down after stopping.
 
@@ -84,7 +88,7 @@ Use the wheel to steer. Most games use **gas** to confirm. In Chocobo Racing, pr
 
 **Road Rash 64** — Push the **shifter up** to kick. Tap **down** to punch or hold **down** to swing your weapon. Press **red** for a wheelie or to confirm. Use the orange buttons to move through menus.
 
-**Crazy Taxi (Dreamcast)** — Push **up** to confirm the save prompt or go into Reverse. Pull **down** for Drive. Use the orange buttons to move through the pause menu. On **NAOMI**, up is Drive and down is Reverse.
+**Crazy Taxi** — On both Dreamcast and NAOMI, push the shifter **up for Drive** and pull **down for Reverse**. In Dreamcast menus, use **left orange** for up, **right orange** for down and **red (A)** to select or confirm a save. Push the shifter up (B) to go back. Red also engages Reverse while driving.
 
 **Extreme-G and XG2** — **Red** fires your primary weapon and confirms menus. **Left orange** fires your secondary weapon. **Right orange** uses nitro.
 

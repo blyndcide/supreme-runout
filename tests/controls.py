@@ -56,6 +56,8 @@ with tempfile.TemporaryDirectory() as tmp:
     # Repeats are opt-in. Compare the physical slots and effective signal.
     # In neGcon mode, 0 and 13 both send I, while 1 and 12 both send II.
     expected_pairs = {
+        # A selects in menus and engages Reverse on the road.
+        'dc-crazy-taxi': {('down', 'red', 0)},
         'orunners': {('brake', 'right', 12)},
         'n64-monaco-grand-prix': {('gas', 'right', 0), ('brake', 'left', 1)},
         'n64-mrc-multi-racing-championship': {('gas', 'right', 0), ('brake', 'left', 1)},
@@ -87,6 +89,47 @@ with tempfile.TemporaryDirectory() as tmp:
         labels = [label for label in profile['actions'][4:7] if label]
         assert len(set(labels)) == len(labels), (name, labels)
     print('PASS only documented shared controls, including neGcon aliases')
+    # A button or pedal must be able to accept a menu choice without
+    # moving the shifter. Check the destinations as well as the labels.
+    for game, entry in doc['games'].items():
+        system = game.split('/')[0]
+        profile = doc['profiles'][entry['profile']]
+        device, *buttons = profile['map']
+        labels = profile['actions']
+        if system in ('fbneo', 'mame2003') or (system == 'dreamcast' and game.endswith('.zip')):
+            # Arcade coin and Start are independent of gear contacts.
+            assert buttons[5] == 2 and buttons[7] == 3, game
+            assert labels[5] == 'Insert coin', game
+            continue
+        assert system in ('dreamcast', 'n64', 'ps1', 'psp'), game
+        # A on Dreamcast and N64, Cross on PlayStation and PSP. neGcon I
+        # accepts two RetroPad IDs. Some PS1 games use a different confirm.
+        nonlever = buttons[:2] + buttons[4:7]
+        visible = labels[:2] + labels[4:7]
+        assert 0 in nonlever or (device == 773 and 13 in nonlever), game
+        if system == 'dreamcast':
+            assert all((dest == 0) == ('(A)' in label) for dest, label in zip(buttons, labels)), game
+            assert 0 not in buttons[2:4] or game == 'dreamcast/crazytaxi.chd', game
+            assert not any('confirm' in label or 'select' in label for label in labels[2:4]), game
+        if system in ('dreamcast', 'n64'):
+            assert any(dest == 0 and ('confirm' in label.lower() or 'select' in label.lower())
+                       for dest, label in zip(nonlever, visible)), game
+        else:
+            # R4 confirms with Circle, Burning Road with neGcon A.
+            # Road & Track selects with the brake (neGcon I).
+            if entry['profile'] in ('ps1-r4-ridge-racer-type-4', 'ps1-burning-road'):
+                assert buttons[4] == 8, game
+            elif entry['profile'] == 'ps1-road-and-track-presents-the-need-for-speed':
+                assert buttons[1] == 13 and 'Brake selects' in entry['tip'], game
+                continue
+            assert any('confirm' in label.lower() or 'select' in label.lower() for label in visible), game
+    print('PASS console confirmation, arcade coin and Start without the shifter')
+    # Toy Story Racer's first choice is Triangle for New or X for Load.
+    # Merely checking that Cross is accessible missed the New Game prompt.
+    toy = result['Disney-Pixar Toy Story Racer']
+    assert toy[1][1:8] == ['Gas / confirm (X)', 'Brake / reverse (Square)', 'D-pad up', 'D-pad down',
+                           'Triangle / use power-up', '', 'Circle / brake']
+    assert 'red for New Game' in toy[2] and 'gas for 1 Player' in toy[2]
     # The OutRun kit uses A for right orange and B for left orange.
     # Check both the rendered actions and the actual lever/button signals.
     for title, expected in {
@@ -94,20 +137,27 @@ with tempfile.TemporaryDirectory() as tmp:
         'Mario Kart 64': ['Hop / drift', 'Use item', 'Camera zoom', 'Stick up', 'Stick down'],
         'Diddy Kong Racing': ['Drift / hop', 'Use weapon / horn', 'Change view', 'Stick up', 'Stick down'],
         'Wipeout 64': ['Left air brake', 'Right air brake', 'Drop weapon', 'Menu up', 'Menu down'],
-        'Crazy Taxi': ['Reverse / confirm', 'Drive / back', '', 'Menu up', 'Menu down'],
+        'Crazy Taxi': ['Drive (B)', 'Reverse (A)', 'Select (A)', 'Menu up', 'Menu down'],
         'South Park Rally': ['Cycle pickups', 'Use pickup', 'Throw race item', 'Menu up', 'Menu down'],
-        'POD Speedzone': ['Use power-up / back', 'Boost / confirm', 'Handbrake', 'Menu up', 'Menu down'],
-        'Exhibition of Speed': ['Downshift / confirm', 'Upshift', '', 'Menu up', 'Menu down'],
+        'POD Speedzone': ['Menu up', 'Menu down', 'Boost / select (A)', 'Use power-up / back', 'Handbrake'],
+        'Exhibition of Speed': ['Menu up', 'Menu down', 'Downshift / select (A)', 'Change view / back', 'Upshift'],
         'CTR - Crash Team Racing': ['Hop / drift (R1)', 'Use weapon or power-up', 'Menu up',
                                     'Hop / drift (L1)', 'Reverse / menu down'],
     }.items():
         assert result[title][1][3:8] == expected, title
-    assert 'Push up to confirm' in result['Crazy Taxi'][2]
-    assert result['Crazy Taxi (NAOMI)'][1][3:5] == ['Drive', 'Reverse']
+    assert 'red to select' in result['Crazy Taxi'][2]
+    # Both versions must drive the same way on the cabinet, even though
+    # Flycast uses different inputs for the two systems.
+    for title in ('Crazy Taxi', 'Crazy Taxi (NAOMI)'):
+        assert [a.split(' (')[0] for a in result[title][1][3:5]] == ['Drive', 'Reverse'], title
     assert result['Wipeout 64'][1][2] == 'Fire weapon / back'
     assert result['Chocobo Racing'][1][5:8] == ['Reverse', 'Use ability', 'Use magic stone']
-    for title in ('4 Wheel Thunder', 'Hydro Thunder', 'Re-Volt (Dreamcast)'):
-        assert 'confirm' in result[title][1][4], title
+    for title in ('4 Wheel Thunder', 'Hydro Thunder', 'Re-Volt (Dreamcast)', 'Exhibition of Speed',
+                  'F1 World Grand Prix II', 'Ferrari F355 Challenge - Passione Rossa', 'POD Speedzone',
+                  'Sega GT', 'Test Drive V-Rally', 'Tokyo Xtreme Racer 2'):
+        actions = result[title][1]
+        assert actions[3:5] == ['Menu up', 'Menu down'] and 'select (A)' in actions[5], title
+    assert result['4 Wheel Thunder'][1][9] == 'Upshift (manual)'
     for title in ('Full Throttle', 'Super Chase - Criminal Termination', 'Chase H.Q',
                   'Faster Than Speed (Atomiswave)', 'Destruction Derby Raw'):
         assert result[title][1][7] in ('Nitro', 'Turbo', 'Boost', 'Nitro boost'), title
@@ -145,6 +195,7 @@ with tempfile.TemporaryDirectory() as tmp:
         'n64-ridge-racer-64': (0, 1, 2, 13, 9, 4, 5),
         'ps1-chocobo-racing': (1, 0, 4, 5, 9, 10, 11),
         'ps1-ctr-crash-team-racing': (0, 1, 11, 8, 4, 10, 5),
+        'ps1-disney-pixar-toy-story-racer': (0, 1, 4, 5, 9, -1, 8),
         'ps1-firebugs': (0, 1, 4, 5, 10, 9, 11),
         'ps1-lego-racers': (0, 1, 4, 5, 10, 9, 11),
         'ps1-rollcage': (0, 1, 4, 5, 10, 9, 11),
@@ -152,9 +203,11 @@ with tempfile.TemporaryDirectory() as tmp:
         'ps1-nascar-rumble': (0, 1, 4, 13, 10, 11, 13),
         'ps1-road-and-track-presents-the-need-for-speed': (12, 13, 4, 5, 8, 10, 11),
         'psp-burnout-legends': (0, 1, 4, 5, 11, 8, 10),
-        'dc-hydro-thunder': (13, 12, 8, 0, 9, 4, 5),
+        'dc-hydro-thunder': (13, 12, 4, 5, 0, 8, 9),
+        'dc-crazy-taxi': (13, 12, 8, 0, 0, 19, 18),
+        'crzytaxi': (13, 12, 4, 5, 1, 2, 0),
         'dc-toy-racer': (13, 12, 4, 5, 0, 8, 1),
-        'dc-re-volt': (13, 12, 8, 0, 1, 4, 5),
+        'dc-re-volt': (13, 12, 4, 5, 0, 8, 1),
         'spyhunt2': (-1, 9, 14, 15, 0, 2, 1),
     }.items():
         assert tuple(doc['profiles'][name]['map'][1:8]) == expected, name
@@ -232,7 +285,7 @@ with tempfile.TemporaryDirectory() as tmp:
     # labels, coin access, and the shared Music button on the new layouts.
     extra = {
         'fbneo':     ('extra.zip', 'FinalBurn Neo', ['R2', 'L2', 'L', 'R', 'Y', 'Insert coin', 'B', 'A']),
-        'dreamcast': ('extra.chd', 'FlycastLite', ['R trigger', 'L trigger', 'B', 'A', 'X', 'D-pad up', 'D-pad down', 'Y']),
+        'dreamcast': ('extra.chd', 'FlycastLite', ['R trigger', 'L trigger', 'D-pad up', 'D-pad down', 'A', 'B', 'X', 'Y']),
         'arcade':    ('arc.ZIP', 'FlycastArcade', ['R trigger', 'L trigger', 'Up', 'Down', 'Button 2', 'Insert coin', 'Button 1', 'Button 3']),
         'mame2003':  ('extra.zip', 'MAME 2003 (0.78)', ['Pedal 1 / Button 1', 'Pedal 2 / Button 2', 'Joystick up', 'Joystick down', 'Button 4', 'Insert coin', 'Button 3', 'Button 5']),
         'n64':       ('extra.z64', 'Mupen64Plus-Next', ['A', 'B', 'R shoulder', 'Z trigger', 'C-Up', 'Stick up', 'Stick down', 'C-Down']),
@@ -255,6 +308,8 @@ with tempfile.TemporaryDirectory() as tmp:
             assert ids[6] == 2 and 'coin' in tip
         if system in ('ps1','psp','n64'):
             assert ids[1:3] == [0,1]
+        if system == 'dreamcast':
+            assert ids[3:8] == [4, 5, 0, 8, 1]
         # RetroArch materializes the full template under the game name.
         saved = root/'ControlRemaps'/('FlycastLite' if system=='arcade' else template)/(Path(rom).stem+'.rmp')
         contents = (root/'ControlRemaps'/template/(template+'.rmp')).read_text()

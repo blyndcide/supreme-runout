@@ -90,6 +90,13 @@ with tempfile.TemporaryDirectory() as tmp:
         maple = read('hw/maple/maple_devs.h').decode()
         core = read('libretro/libretro.cpp').decode()
         inputs = read('hw/naomi/naomi_roms_input.h').decode()
+    # NAOMI uses separate direction contacts. Dreamcast A/B do not apply.
+    taxi = inputs.split('InputDescriptors crzytaxi_inputs = {')[1].split('};')[0]
+    assert 'NAOMI_UP_KEY, "DRIVE GEAR"' in taxi and 'NAOMI_DOWN_KEY, "REVERSE GEAR"' in taxi
+    ports = core.split('static const uint32_t nao_joymap[] =')[1].split('};')[0]
+    for pad, contact in [('UP', 'UP'), ('DOWN', 'DOWN'), ('SELECT', 'COIN'), ('START', 'START')]:
+        assert any(f'JOYPAD_{pad} ' in line and f'NAOMI_{contact}_KEY' in line for line in ports.splitlines())
+    print('PASS NAOMI Crazy Taxi gear, coin and start contacts')
     for name in ('ftspeed', 'maxspeed'):
         buttons = inputs.split('InputDescriptors '+name+'_inputs = {')[1].split('};')[0]
         assert 'AWAVE_UP_KEY, "HIGH ' in buttons and 'AWAVE_DOWN_KEY, "LOW ' in buttons
