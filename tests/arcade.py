@@ -46,6 +46,13 @@ assert 'mupen64plus-alt-map = "True"' in defaults
 key = 'mupen64plus-EnableInaccurateTextureCoordinates'
 assert f'{key} = "True"' in defaults
 assert f'{key} = "False"' in (n64 / 'calspeed.opt').read_text().splitlines()
+# With fragment depth writes disabled, distant mountains hide the first bend.
+key = 'mupen64plus-EnableFragmentDepthWrite'
+off, on = f'{key} = "False"', f'{key} = "True"'
+assert defaults.count(off) == 1
+south_park = (n64 / 'South Park Rally.opt').read_text().splitlines()
+assert south_park == [on if line == off else line for line in defaults]
+print('PASS South Park Rally N64 enables fragment depth writes and keeps other defaults')
 taxi = Path('GAMES/ControlRemaps/FlycastLite/crazytaxi.rmp').read_text().splitlines()
 # Red shifter sends left stick down. Keep both gears and orange buttons intact.
 for button, target in [('x', 18), ('up', 8), ('down', 0), ('a', 0), ('b', 8)]:

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Fixed distant scenery hiding the road in South Park Rally on Nintendo 64.
 - Added an optional offline checker for the 25 standalone FBNeo and MAME 2003 ZIPs.
 - Added an animated startup screen, a 1280 × 1024 game selector with cover transitions, clearer first-boot progress and a live input check under System.
 - Added control guides and in-game shortcuts for 156 presets. Press Start to continue or left orange to go back. Attract mode continues automatically. Games you add can display the current RetroPad bindings.
