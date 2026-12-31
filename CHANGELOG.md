@@ -2,14 +2,18 @@
 
 ## Unreleased
 
-- Fixed a repeating engine sound and reduced clipping in the US Dreamcast version of Test Drive Le Mans.
+- Extended the N64 memory and graphics optimizations to all games. N64 now requests 96 ms of audio buffering and can skip a draw when audio runs low.
+- Reduced draw calls in Excitebike 64 and other N64 games by grouping triangles that use the same color.
+- Added fixed shader lists for the remaining 46 N64 titles. Ridge Racer 64 joins Cruis’n World, Cruis’n Exotica and Mario Kart 64 with compiled Mali shaders. The cabinet prepares the other games’ shaders on first launch and reuses them on later launches.
+- Removed the Dreamcast version of Wacky Races from the preset list because of persistent audio and video stutter. The PlayStation version is still available.
+- Removed Test Drive Le Mans from the Dreamcast presets because the in-race audio issues persisted.
 - Toy Racer and Vanishing Point now finish drawing the scene before showing the status strip or menu banner. This prevents a moving strip from leaving the rest of the picture frozen.
-- Accelerated movie color conversion on ARM for intros including Vanishing Point and Wacky Races.
+- Accelerated movie color conversion on ARM for intros such as Vanishing Point.
 - Mapped pickup use, pickup selection and race item throws in South Park Rally on Dreamcast. Enabled adaptive drawing and a 96 ms audio buffer for this game.
 - Sonic R now uses short steering presses for gentle corrections and holds the turn at full lock. Its brake and jump controls are unchanged.
 - In Jambo! Safari, right orange now throws the rope without pausing the game. The shifter still throws and pulls the rope.
 - Fixed dark wedges in the spray behind the boat in Hydro Thunder on Dreamcast.
-- Added adaptive drawing and a 96 ms audio buffer for 4 Wheel Thunder, F1 World Grand Prix II, Ferrari F355 Challenge, Faster Than Speed, Tokyo Xtreme Racer 2 and Wacky Races on Dreamcast. Flycast can skip a draw when the sound buffer runs low.
+- Added adaptive drawing and a 96 ms audio buffer for 4 Wheel Thunder, F1 World Grand Prix II, Ferrari F355 Challenge, Faster Than Speed and Tokyo Xtreme Racer 2. Flycast can skip a draw when the sound buffer runs low.
 - Reduced cartridge memory use in Faster Than Speed and Maximum Speed. Both now preload the shared 43 shaders. Faster Than Speed also prepares six additional effects in memory at startup.
 - Fixed overly sensitive steering in Hot Chase. Tight turns now use most of the wheel’s travel.
 - Reduced steering sensitivity in Pole Position and Pole Position II. Other dial games keep their existing turn speeds.

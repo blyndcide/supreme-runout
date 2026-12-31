@@ -32,13 +32,11 @@ files() {
     copy 'sprally.chd' 'dreamcast/South Park Rally'
     copy 'starep1.chd' 'dreamcast/Star Wars Episode I - Racer'
     copy 'td6.chd' 'dreamcast/Test Drive 6 (Dreamcast)'
-    copy 'tdlemans.chd' 'dreamcast/Test Drive Le Mans'
     copy 'tdrally.chd' 'dreamcast/Test Drive V-Rally'
     copy 'tokyo.chd' 'dreamcast/Tokyo Xtreme Racer'
     copy 'tokyo2.chd' 'dreamcast/Tokyo Xtreme Racer 2'
     copy 'toyracer.chd' 'dreamcast/Toy Racer'
     copy 'vp.chd' 'dreamcast/Vanishing Point'
-    copy 'Wacky Races (Dreamcast).chd' 'dreamcast/Wacky Races (Dreamcast)' 'wackyraces.chd'
 
     # Nintendo 64
     copy 'AeroGauge.z64' 'n64/AeroGauge'

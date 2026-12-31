@@ -13,20 +13,71 @@ index 7cadc5e..195e308 100644
  	for (auto cur = m_combiners.begin(); cur != m_combiners.end(); ++cur)
  		delete cur->second;
 diff --git a/GLideN64/src/Graphics/OpenGLContext/GLSL/glsl_ShaderStorage.cpp b/GLideN64/src/Graphics/OpenGLContext/GLSL/glsl_ShaderStorage.cpp
-index d60050d..a54c163 100644
+index d60050d..1fe9144 100644
 --- a/GLideN64/src/Graphics/OpenGLContext/GLSL/glsl_ShaderStorage.cpp
 +++ b/GLideN64/src/Graphics/OpenGLContext/GLSL/glsl_ShaderStorage.cpp
-@@ -285,8 +285,8 @@ bool ShaderStorage::_loadFromCombinerKeys(graphics::Combiners & _combiners)
+@@ -1,4 +1,5 @@
+ #include <fstream>
++#include <cstdio>
+ #include <assert.h>
+ #include <cstdlib>
+ #include <algorithm>
+@@ -124,24 +125,14 @@ shaders in binary form
+ */
+ bool ShaderStorage::saveShadersStorage(const graphics::Combiners & _combiners) const
+ {
+-	if (!_saveCombinerKeys(_combiners))
++	// Startup compiles a fixed list. Never rewrite that list or expose a
++	// partial binary if the cabinet loses power during compilation.
++	if (gfxContext.isCombinerProgramBuilderObsolete() || !graphics::Context::ShaderProgramBinary)
+ 		return false;
+ 
+-	if (gfxContext.isCombinerProgramBuilderObsolete())
+-		// Created shaders are obsolete due to changes in config, but we saved combiners keys.
+-		return true;
+-
+-	if (!graphics::Context::ShaderProgramBinary)
+-		// Shaders storage is not supported, but we saved combiners keys.
+-		return true;
+-
+-	std::string shadersFileName = getStorageFileName(m_glinfo, "shaders");
+-
+-#if defined(OS_WINDOWS) && !defined(MINGW)
+-	std::ofstream shadersOut(shadersFileName, std::ofstream::binary | std::ofstream::trunc);
+-#else
+-	std::ofstream shadersOut(shadersFileName.c_str(), std::ofstream::binary | std::ofstream::trunc);
+-#endif
++	const std::string shadersFileName = getStorageFileName(m_glinfo, "shaders");
++	const std::string tmp = shadersFileName + ".tmp";
++	std::ofstream shadersOut(tmp.c_str(), std::ofstream::binary | std::ofstream::trunc);
+ 	if (!shadersOut)
+ 		return false;
+ 
+@@ -199,7 +190,10 @@ bool ShaderStorage::saveShadersStorage(const graphics::Combiners & _combiners) c
+ 	shadersOut.flush();
+ 	shadersOut.close();
+ 	displayLoadProgress(L"");
+-	return true;
++	if (shadersOut && totalWritten == szCombiners && std::rename(tmp.c_str(), shadersFileName.c_str()) == 0)
++		return true;
++	std::remove(tmp.c_str());
++	return false;
+ }
+ 
+ static
+@@ -285,9 +279,9 @@ bool ShaderStorage::_loadFromCombinerKeys(graphics::Combiners & _combiners)
  	if (opengl::Utils::isGLError())
  		return false;
  
 -	if (graphics::Context::ShaderProgramBinary)
 -		// Restore shaders storage
+-		return saveShadersStorage(_combiners);
++	// A read-only or full card must not discard the programs already in memory.
 +	if (graphics::Context::ShaderProgramBinary && std::getenv("RUNOUT_PRECOMPILE"))
-+		// Explicit startup generation from a fixed key list only.
- 		return saveShadersStorage(_combiners);
++		saveShadersStorage(_combiners);
  
  	displayLoadProgress(L"");
+ 	return true;
 diff --git a/GLideN64/src/Graphics/OpenGLContext/opengl_CachedFunctions.cpp b/GLideN64/src/Graphics/OpenGLContext/opengl_CachedFunctions.cpp
 index e539e90..32a4f19 100644
 --- a/GLideN64/src/Graphics/OpenGLContext/opengl_CachedFunctions.cpp
@@ -121,6 +172,30 @@ index a6b6078..2a1511a 100644
  		*REG.MI_INTR |= MI_INTR_DP;
  		CheckInterrupts();
  		return;
+diff --git a/GLideN64/src/gSP.cpp b/GLideN64/src/gSP.cpp
+index d6662d9..6a3d3a6 100644
+--- a/GLideN64/src/gSP.cpp
++++ b/GLideN64/src/gSP.cpp
+@@ -32,9 +32,19 @@ using namespace graphics;
+ 
+ static bool g_ConkerUcode;
+ 
++extern "C" bool runout_graphics;
++
+ void gSPFlushTriangles()
+ {
+ 	if ((gSP.geometryMode & G_SHADING_SMOOTH) == 0) {
++		// Without lighting or vertex shading, addTriangle uses one primitive
++		// color for the entire run. Stop before any state or vertex change.
++		if (runout_graphics && !RSP.LLE && GBI.getMicrocodeType() <= F3DEX2 &&
++			!(gSP.geometryMode & (G_SHADE | G_LIGHTING)) &&
++			!config.generalEmulation.enableCoverage && !config.frameBufferEmulation.enable &&
++			(RSP.nextCmd == G_TRI1 || RSP.nextCmd == G_TRI2) &&
++			dwnd().getDrawer().getTrianglesCount() + 6 <= ELEMBUFF_SIZE)
++			return;
+ 		dwnd().getDrawer().drawTriangles();
+ 		return;
+ 	}
 diff --git a/Makefile b/Makefile
 index 2443f80..3b0ea97 100644
 --- a/Makefile
@@ -143,7 +218,7 @@ index 2443f80..3b0ea97 100644
            HAVE_NEON = 1
        endif
 diff --git a/libretro/libretro.c b/libretro/libretro.c
-index 4a9f129..f007d5f 100644
+index 4a9f129..4847857 100644
 --- a/libretro/libretro.c
 +++ b/libretro/libretro.c
 @@ -125,8 +125,6 @@ int d_cbutton;
@@ -264,7 +339,7 @@ index 4a9f129..f007d5f 100644
 +{
 +    const char *name = getenv("RUNOUT_N64_GAME");
 +    runout_graphics = name != NULL;
-+    if (name && (!strcmp(name, "crusnwrld.z64") || !strcmp(name, "crusnext.z64")))
++    if (name && current_rdp_type == RDP_PLUGIN_GLIDEN64)
 +    {
 +        struct retro_audio_buffer_status_callback cb = { runout_audio_status };
 +        runout_world = !strcmp(name, "crusnwrld.z64");
@@ -304,7 +379,7 @@ index 4a9f129..f007d5f 100644
 -
 -    if (!emu_step_load_data())
 +    /* ROM_OPEN copies the input synchronously into core-owned memory.
-+     * Configured games can borrow the frontend buffer until that call returns. */
++     * The cabinet can borrow the frontend buffer until that call returns. */
 +    void *copy = NULL;
 +    if (!game->data || !game->size || game->size > UINT32_MAX)
 +        return false;

@@ -74,6 +74,20 @@ def verify(image):
         assert data == sp.check_output(['git', 'show', ':GAMES/' + name]), name
     print(f'PASS {len(covers)} covers and no ROMs or BIOS files')
     block = f"{image}?offset={system['start'] * 512}"
+    shader_dir = 'system/Mupen64plus/shaders'
+    tracked_shaders = {Path(p).name for p in
+                       out('git', 'ls-files', '--', f'runtime/{shader_dir}/').splitlines()}
+    listing = out('debugfs', '-R', f'ls -p /{shader_dir}', block)
+    shipped = {line.split('/')[5] for line in listing.splitlines() if line} - {'.', '..'}
+    assert shipped == tracked_shaders, shipped ^ tracked_shaders
+    keys = {name for name in shipped if name.endswith('.keys')}
+    binaries = {name for name in shipped if name.endswith('.shaders')}
+    assert len(keys) == sum(folder.startswith('n64/') for folder in folders)
+    assert len(binaries) == 4 and shipped == keys | binaries
+    for name in shipped:
+        data = sp.check_output(['debugfs', '-R', f'cat /{shader_dir}/{name}', block], stderr=sp.PIPE)
+        assert data == sp.check_output(['git', 'show', f':runtime/{shader_dir}/{name}']), name
+    print(f'PASS {len(keys)} N64 shader lists and {len(binaries)} Mali caches match source')
     if compact:
         notice = (Path('GAMES') / NOTICE).read_bytes()
         assert notice and NOTICE in files

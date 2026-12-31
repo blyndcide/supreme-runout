@@ -22,18 +22,23 @@ fi
 case $mode in
  low) w=640; h=512;; mid) w=800; h=640;; native) w=0;; *) exit 2;;
 esac
-if [ "$w" != 0 ]; then
- # RetroArch applies the requested framebuffer mode before EGL starts.
- { if [ -n "$extra" ]; then cat "$extra"; fi; printf '\nvideo_fullscreen_x = "%s"\nvideo_fullscreen_y = "%s"\nconfig_save_on_exit = "false"\n' "$w" "$h"; } > "$R/openroad.cfg"
+if [ "$w" != 0 ] || [ "$core" = mupen64plus_next ]; then
+ # Apply display and audio settings before RetroArch opens the devices.
+ {
+   if [ -n "$extra" ]; then cat "$extra"; fi
+   if [ "$w" != 0 ]; then printf '\nvideo_fullscreen_x = "%s"\nvideo_fullscreen_y = "%s"\n' "$w" "$h"; fi
+   if [ "$core" = mupen64plus_next ]; then printf 'audio_latency = "96"\n'; fi
+   printf 'config_save_on_exit = "false"\n'
+ } > "$R/openroad.cfg"
  extra=$R/openroad.cfg
 fi
-# Only create missing fixed binaries during startup. Gameplay never extends a preset.
 if [ "$core" = mupen64plus_next ]; then
+  export RUNOUT_N64_GAME="${rom##*/}"
+  # Keep the supplied Mali caches. Other titles can cache a fixed
+  # key list at startup if one exists for the ROM's internal title.
   case "${rom##*/}" in
-    crusnwrld.z64|crusnext.z64|mk64.z64)
-      export RUNOUT_N64_GAME="${rom##*/}" ;;
-    calspeed.z64|diddyracing.z64|fzerox.z64|rr64.z64)
-      export RUNOUT_N64_GAME="${rom##*/}" RUNOUT_PRECOMPILE=1 ;;
+    crusnwrld.z64|crusnext.z64|mk64.z64|rr64.z64) ;;
+    *) export RUNOUT_PRECOMPILE=1 ;;
   esac
 fi
 if [ "$core" = flycast-lite ]; then
@@ -51,12 +56,5 @@ if [ "$core" = flycast-lite ]; then
       } > "$cfg"; then extra=$cfg; fi
   fi
 fi
-case "${RUNOUT_N64_GAME:-}" in
-  crusnwrld.z64|crusnext.z64)
-    if {
-      if [ -n "$extra" ]; then cat "$extra"; fi
-      printf '\naudio_latency = "96"\nconfig_save_on_exit = "false"\n'
-    } > "$R/cruisn-audio.cfg"; then extra=$R/cruisn-audio.cfg; fi ;;
-esac
 [ -z "$extra" ] || set -- "$@" --appendconfig "$extra"
 exec "$M/retroarch" "$@" -L "$file" "$rom"

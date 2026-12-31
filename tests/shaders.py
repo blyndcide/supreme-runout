@@ -59,8 +59,11 @@ for slot in range(43):
     assert value == checksum, slot
 
 storage = Path('runtime/system/Mupen64plus/shaders')
-fixed = {'de488181': 11, '61f5cdd8': 18, '4f70bd4b': 22}
-assert len(list(storage.glob('*.keys'))) == 7
+fixed = {'de488181': 11, '61f5cdd8': 18, '4f70bd4b': 22, 'fd323837': 26}
+games = [shlex.split(line)[1] for line in Path('GAMES/copy-games.sh').read_text().splitlines()
+         if line.strip().startswith('copy ') and "'n64/" in line]
+assert len(list(storage.glob('*.keys'))) == len(games)
+assert (storage / 'GLideN64.2c3c5317.GLES.keys').is_file()  # EXCITEBIKE64
 for path in storage.glob('*.keys'):
     version, count, *keys = [int(v, 16) for v in path.read_text().splitlines()]
     assert version == 5 and count == len(keys) == len(set(keys)) and count > 0
@@ -85,7 +88,7 @@ for path in storage.glob('*.keys'):
         offset += 20 + length
     assert len(data) == offset and sorted(seen) == sorted(keys)
 assert {f.name.split('.')[1] for f in storage.glob('*.shaders')} == set(fixed)
-print('PASS 43 Flycast binary checksums and 7 fixed N64 sets including 3 Mali caches')
+print(f'PASS 43 Flycast binary checksums and {len(games)} fixed N64 sets including {len(fixed)} Mali caches')
 
 with tempfile.TemporaryDirectory() as work:
     root = Path(work)
@@ -100,38 +103,39 @@ with tempfile.TemporaryDirectory() as work:
     frontend.write_text('#!/bin/sh\necho "$RUNOUT_PRECOMPILE|$RUNOUT_N64_GAME"\nprintf "%s\\n" "$@"\n')
     frontend.chmod(0o755)
 
-    binaries = ('crusnwrld.z64', 'crusnext.z64', 'mk64.z64')
-    keys_only = ('calspeed.z64', 'diddyracing.z64', 'fzerox.z64', 'rr64.z64')
+    binaries = ('crusnwrld.z64', 'crusnext.z64', 'mk64.z64', 'rr64.z64')
+    assert set(binaries) <= set(games)
 
-    def generation(game, mode='native'):
+    def generation(game, mode='native', core='mupen64plus_next'):
         (root / 'roms' / game).touch()
-        core = 'mupen64plus_next' if game.endswith('.z64') else 'flycast-lite'
         output = sp.check_output(['sh', 'SYSTEM/sdl/run.sh', core, mode, game],
                                  env=dict(os.environ, TEST_ROOT=work, RUNOUT_PRECOMPILE='inherited',
                                           RUNOUT_N64_GAME='inherited'),
                                  text=True, stderr=sp.PIPE)
         flags, *args = output.splitlines()
         precompile, profile = flags.split('|')
-        assert profile == (game if game in binaries + keys_only else ''), game
-        if game in ('crusnwrld.z64', 'crusnext.z64'):
+        if core == 'mupen64plus_next':
+            assert profile == game
+            assert precompile == ('' if game in binaries else '1')
             cfg = Path(args[args.index('--appendconfig') + 1])
-            assert cfg == root / 'cruisn-audio.cfg'
+            assert cfg == root / 'openroad.cfg'
             lines = cfg.read_text().splitlines()
             assert 'audio_latency = "96"' in lines and 'config_save_on_exit = "false"' in lines
             if mode != 'native':
-                width = 640 if mode == 'low' else 800
+                width, height = (640, 512) if mode == 'low' else (800, 640)
                 assert f'video_fullscreen_x = "{width}"' in lines
-        elif core == 'mupen64plus_next':
-            assert '--appendconfig' not in args
-        return precompile
+                assert f'video_fullscreen_y = "{height}"' in lines
+            else:
+                assert not any(s.startswith('video_fullscreen_') for s in lines)
+        else:
+            assert not precompile and not profile
+            assert 'audio_latency' not in Path(args[args.index('--appendconfig') + 1]).read_text()
 
-    for game in (*binaries, 'tdlemans.chd', 'unknown.chd', 'unknown.z64', 'crusnwrld.chd'):
-        assert generation(game) == '', game
-    for game in ('crusnwrld.z64', 'crusnext.z64'):
+    for game in games + ['unknown.z64', 'User Game.n64', 'User Game.v64']:
+        generation(game)
+    for game in ('crusnwrld.z64', 'Excitebike 64.z64'):
         for mode in ('low', 'mid'):
-            assert generation(game, mode) == ''
-    for game in keys_only:
-        assert generation(game) == '1', game
-    for game in ('sonicr.cdi', 'f355.chd', 'crazytaxi.chd', 'crzytaxi.zip'):
-        assert generation(game) == '', game
-print('PASS fixed shader startup, seven N64 profiles and game-specific audio settings')
+            generation(game, mode)
+    for game in ('td6.chd', 'unknown.chd', 'crusnwrld.chd', 'sonicr.cdi', 'f355.chd', 'crazytaxi.chd', 'crzytaxi.zip'):
+        generation(game, core='flycast-lite')
+print('PASS fixed shader startup, shared N64 audio settings and display modes')

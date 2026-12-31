@@ -9,7 +9,7 @@ import tempfile
 settings = Path('SYSTEM/config/FlycastLite')
 defaults = (settings / 'FlycastLite.opt').read_text()
 assert 'reicast_frame_skipping = "disabled"' in defaults
-for title in ('4wheelthunder', 'f1wrld', 'f355', 'ftspeed', 'sprally', 'tokyo2', 'wackyraces'):
+for title in ('4wheelthunder', 'f1wrld', 'f355', 'ftspeed', 'sprally', 'tokyo2'):
     assert (settings / (title + '.opt')).read_text() == defaults.replace(
         'reicast_frame_skipping = "disabled"', 'reicast_frame_skipping = "auto"')
     game = Path('GAMES/GameOverrides/FlycastLite') / (title + '.cfg')
@@ -36,9 +36,6 @@ with tarfile.open('sources/flycast.tar.gz') as archive:
     cart = source('hw/naomi/naomi_cart.cpp')
     renderer = source('rend/gles/gles.cpp')
     pvr = source('hw/pvr/Renderer_if.cpp')
-    aica = source('hw/aica/aica.cpp')
-    assert 'AICA_Sample32(leMansAudio() ? 4 : 0)' in aica
-    assert 'oDsp >> effectShift' in source('hw/aica/sgc_if.cpp')
     assert 'rend_frame(_pvrrc, strip) && !strip' in pvr
     finish = pvr.index('FinishRender(_pvrrc);')
     assert finish < pvr.index('re.Set();', finish) < pvr.index('_pvrrc=0;', finish)
@@ -50,7 +47,6 @@ audio = lib[lib.index('#ifndef RETRO_ENVIRONMENT_SET_AUDIO_BUFFER_STATUS_CALLBAC
             lib.index('void FlushCache();')]
 steering = lib[lib.index('struct DigitalSteering'):lib.index('static DigitalSteering steering;')]
 strips = pvr[pvr.index('static bool firstDisplayStrip'):pvr.index('static bool rend_frame')]
-interrupt = aica[aica.index('static bool waitForArm'):aica.index('AicaTimer timers')]
 sparse = cart[cart.index('#include <sys/syscall.h>'):
               cart.index('#endif\n\nstatic bool naomi_cart_LoadZip')]
 test = r'''
@@ -95,43 +91,19 @@ static bool environ_cb(unsigned cmd, void *cb) {
     if (support) registered = cb;
     return support;
 }
-enum { DC_PLATFORM_DREAMCAST, SH4_IRQ_BIT = 1, holly_SPU_IRQ = 2 };
+enum { DC_PLATFORM_DREAMCAST };
 struct { int System; } settings;
 struct { char product_number[10]; } ip_meta;
-struct Reg { u32 full; } enable, pending;
-Reg *MCIEB = &enable, *MCIPD = &pending;
-u32 SB_ISTEXT;
-void asic_RaiseInterrupt(int) { SB_ISTEXT |= SH4_IRQ_BIT; }
-void asic_CancelInterrupt(int) { SB_ISTEXT &= ~SH4_IRQ_BIT; }
-''' + audio + sparse + steering + strips + interrupt + r'''
+''' + audio + sparse + steering + strips + r'''
 int main() {
     memcpy(ip_meta.product_number, "MK-5114950", 10);
     assert(firstDisplayStrip(415, 478) && !firstDisplayStrip(0, 415));
-    assert(!firstDisplayStrip(0, 63) && !leMansAudio());
+    assert(!firstDisplayStrip(0, 63));
     memcpy(ip_meta.product_number, "T-8110N   ", 10);
     assert(firstDisplayStrip(0, 63) && !firstDisplayStrip(64, 479));
     assert(!firstDisplayStrip(0, 479) && !firstDisplayStrip(415, 478));
     settings.System = 1;
     assert(!firstDisplayStrip(0, 63));
-    memcpy(ip_meta.product_number, "T15123N   ", 10);
-    assert(!leMansAudio());
-    settings.System = DC_PLATFORM_DREAMCAST;
-    assert(leMansAudio() && !firstDisplayStrip(0, 63));
-    enable.full = 0xff;
-    pending.full = 1 << 5;
-    waitForArm = true;
-    UpdateSh4Ints();
-    assert(!SB_ISTEXT);
-    waitForArm = false;
-    UpdateSh4Ints();
-    assert(SB_ISTEXT);
-    pending.full = 0;
-    UpdateSh4Ints();
-    assert(!SB_ISTEXT);
-    waitForArm = true;
-    pending.full = (1 << 5) | 1;
-    UpdateSh4Ints();
-    assert(SB_ISTEXT);
 
     // Each 30 Hz steering decision spans two Dreamcast video refreshes.
     // Repeated controller reads must not advance the turn.
@@ -204,5 +176,5 @@ with tempfile.TemporaryDirectory() as tmp:
             '-', '-o', exe], input=test, text=True, check=True)
     sp.run([exe], check=True)
 print('PASS Sonic R steering strength, direction, timing, centering and full lock')
-print('PASS Toy Racer and Vanishing Point display strips, Le Mans interrupt timing')
+print('PASS Toy Racer and Vanishing Point display strips')
 print('PASS Flycast presets, audio feedback recovery and sparse cartridge layout')
